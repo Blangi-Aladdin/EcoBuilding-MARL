@@ -115,7 +115,7 @@ eb python scripts/run_sinergym_episode.py --config configs/simulation/sinergym_o
 
 ## 6. Tester et reproduire les qualifications
 
-Les trois commandes suivantes s’exécutent via `eb`, depuis la **racine du dépôt dans le terminal Ubuntu**. La première exécute la suite unitaire qualifiée (106 tests). Les deux suivantes lancent des simulations physiques. La variable d’environnement active explicitement les huit tests d’intégration Sinergym.
+Les trois commandes suivantes s’exécutent via `eb`, depuis la **racine du dépôt dans le terminal Ubuntu**. La première exécute la suite unitaire : 129 tests depuis le lot 4, soit les 106 tests du MDP qualifié, 9 tests du RBC (lot 3) et 14 tests des agents RL ([vérification rapide du lot 4](../rl.md#vérification-rapide)). Les deux suivantes lancent des simulations physiques. La variable d’environnement active explicitement les huit tests d’intégration Sinergym.
 
 ```bash
 eb python -m unittest discover -s tests/unit -v

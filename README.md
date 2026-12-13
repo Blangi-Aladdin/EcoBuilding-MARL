@@ -290,10 +290,12 @@ aux deux parcours. [Modèle et météo](models/README.md)
 - [Tests logiciels, intégration physique et qualification](docs/sinergym-validation.md)
 
 Le MDP est qualifié avec **106 tests unitaires** et cinq épisodes physiques,
-dont un rejeu hivernal exact. Les prochaines étapes définiront les stratégies
-RBC et PPO et leurs comparaisons sur les mêmes manifestes.
+dont un rejeu hivernal exact. Le RBC saisonnier (lot 3, 9 tests) et les agents
+PPO/SAC (lot 4, 14 tests) s’y ajoutent : la suite unitaire compte **129 tests**.
+RBC et agents sont comparés sur les mêmes manifestes.
 
 - [Contrat MDP, espace d’observation et récompense](docs/mdp.md)
 - [Épisodes Train, Validation et Test](docs/mdp-episodes.md)
 - [Résultats et reproduction de la qualification MDP](docs/mdp-validation.md)
 - [Contrôleur RBC saisonnier et évaluation](docs/rbc.md)
+- [Agents RL PPO/SAC à quatre niveaux et comparaison avec le RBC](docs/rl.md)

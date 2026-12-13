@@ -82,7 +82,8 @@ class _RuntimeStatus:
 class EcoBuildingSimulator(EnergyPlus):
     """One Sinergym worker per episode. start() is inherited unchanged."""
 
-    def __init__(self, episode_id, episode, profile, *, cooling_setpoint_c, trace=False, _api=None):
+    def __init__(self, episode_id, episode, profile, *, cooling_setpoint_c, trace=False, fine_levels=False,
+                 _api=None):
         super().__init__(
             name=f"EcoBuilding-{episode_id}", obs_queue=Queue(1), info_queue=Queue(1),
             act_queue=Queue(1), context_queue=Queue(1),
@@ -101,7 +102,7 @@ class EcoBuildingSimulator(EnergyPlus):
         self.initial_published = False
         self.next_action = None
         self.applied = None
-        self.hvac = HVACController(self.exchange, cooling_setpoint_c=cooling_setpoint_c)
+        self.hvac = HVACController(self.exchange, cooling_setpoint_c=cooling_setpoint_c, fine_levels=fine_levels)
         self.occupancy = OccupancyManager(self.exchange)
         self.observer = ObservationManager(self.exchange)
         self._requested_state = None

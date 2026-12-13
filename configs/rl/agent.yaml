@@ -1,0 +1,28 @@
+# RL agent (lot 4): PPO / SAC on EcoBuildingEnv with four Heating/Cooling levels.
+# Override any key on the command line:  --set season=summer mode=thermal algo.seed=1 reward.occupied_temperature_weight=6
+season: winter            # winter | spring | summer | autumn | all  (episodes whose 7 control days are in that season)
+mode: heating             # heating -> Discrete(4), cooling kept off;  thermal -> Discrete(7), heating OR cooling
+levels: [0, 0.25, 0.5, 1.0]   # fraction of capacity when the agent turns a device on (0, 25, 50, 100 %)
+continuous: false         # Box action snapped to the nearest level (required by SAC)
+ventilation: rbc          # rbc: CO2 rule of SeasonalRBC (same as the baseline) | agent: 3 levels chosen by the agent | none
+rbc_config: configs/rbc/office_default.json   # used for the ventilation rule and as the baseline controller
+episode_plan: configs/rl/office_mdp.json      # Train / Validation / Test manifests (lot 2)
+cooling_setpoint_c: 25    # qualified DX setpoint
+gym_seed: 42              # seed passed to EcoBuildingEnv.reset (same default as run_rbc_evaluation.py)
+reward: {}                # RewardConfig overrides, e.g. {energy_scale_kwh: 0.5, occupied_temperature_weight: 6.0}
+tag: ''                   # optional suffix of the run name
+outputs: simulation-outputs/sinergym-runs/rl   # models, logs, results (writable in the eb container)
+
+algo:
+  name: ppo               # ppo | sac  (sac needs continuous: true)
+  total_timesteps: 500000 # environment steps (one step = 15 min; one episode = 672 steps)
+  n_envs: 2               # parallel EnergyPlus workers, one process each
+  seed: 0                 # agent seed (independent of occupancy and episode-selection seeds)
+  eval_episodes: 0        # validation episodes per evaluation (0 = all validation episodes of the season)
+  eval_freq: 20160        # validation every eval_freq environment steps (30 episodes)
+  gamma: null             # null = gamma of the episode plan (0.99)
+  vec: subproc            # subproc (real EnergyPlus: one simulation per process) | dummy (unit tests only)
+  ppo: {learning_rate: 3.0e-4, n_steps: 1344, batch_size: 224, n_epochs: 10, gae_lambda: 0.95,
+        clip_range: 0.2, ent_coef: 0.01, net_arch: [64, 64]}
+  sac: {learning_rate: 3.0e-4, buffer_size: 300000, batch_size: 256, tau: 0.005,
+        learning_starts: 5000, ent_coef: auto}

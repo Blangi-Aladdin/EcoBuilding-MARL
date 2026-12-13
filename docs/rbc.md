@@ -131,5 +131,8 @@ eb python scripts/run_rbc_evaluation.py \
 5. Comparer l’énergie par poste, le confort en occupation, les dépassements
    CO₂/HR, les changements d’action et la récompense cumulée.
 
+Pour comparer le RBC aux agents PPO/SAC sur le même manifeste, utiliser
+[scripts/evaluate_controllers.py](../scripts/evaluate_controllers.py) ([agents RL](rl.md)).
+
 L’évaluation ne constitue pas une qualification physique complète du modèle.
 Elle fournit une base déterministe RBC appariée aux futurs contrôleurs PPO et MARL.
