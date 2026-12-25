@@ -34,17 +34,8 @@ def season_of(scenario):
     return next(iter(indices)) if len(indices) == 1 else None
 
 
-def ends_on_december_31(scenario):
-    return (scenario.date + timedelta(days=scenario.episode_days - 1)).strftime("%m-%d") == "12-31"
-
-
 def select_scenarios(plan, split, season):
     scenarios = plan.scenarios(PLAN_SPLITS[split])
-    # Known lot 1/2 issue: on the last zone step of the year EnergyPlus already reports the next
-    # calendar year with month/day 12/31, so zone_interval() dates it one year later and the
-    # continuity check raises "Duplicate or missing zone timestep". Only Train starts on 12-25
-    # end on 12-31 (Validation and Test never do), so they are skipped until the core is fixed.
-    scenarios = tuple(s for s in scenarios if not ends_on_december_31(s))
     if season != "all":
         scenarios = tuple(s for s in scenarios if season_of(s) == SEASON_INDEX[season])
     if not scenarios:

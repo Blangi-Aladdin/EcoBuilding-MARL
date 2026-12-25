@@ -146,7 +146,10 @@ def main():
     plan = EpisodePlan.load()
 
     if args.manifest is not None:
-        scenarios = plan.load_manifest(args.manifest)
+        try:
+            scenarios = plan.load_manifest(args.manifest, expected_split=args.split)
+        except ValueError as exc:
+            parser.error(str(exc))
     else:
         scenarios = plan.scenarios(args.split)
 

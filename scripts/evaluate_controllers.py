@@ -48,7 +48,13 @@ def main():
     cfg = load_config(args.config, args.set)
     season = args.season or cfg["season"]
     plan = EpisodePlan.load(resolve(cfg["episode_plan"]))
-    scenarios = plan.load_manifest(args.manifest) if args.manifest else plan.scenarios(args.split)
+    if args.manifest is not None:
+        try:
+            scenarios = plan.load_manifest(args.manifest, expected_split=args.split)
+        except ValueError as exc:
+            parser.error(str(exc))
+    else:
+        scenarios = plan.scenarios(args.split)
     if season != "all":
         scenarios = tuple(s for s in scenarios if season_of(s) == SEASON_INDEX[season])
     if not scenarios:
@@ -57,9 +63,12 @@ def main():
     paths = outputs(cfg)
     controllers = [] if args.no_rbc else [("rbc", SeasonalRBC(RBCConfig.load(resolve(cfg["rbc_config"]))))]
     for pattern in args.runs:
-        for run_dir in sorted(Path(p) for p in glob.glob(str(paths["models"] / pattern))):
-            if (run_dir / "final.zip").exists():
-                controllers.append((run_dir.name, AgentController(run_dir)))
+        matches = sorted(Path(p) for p in glob.glob(str(paths["models"] / pattern))
+                         if (Path(p) / "final.zip").is_file())
+        if not matches:
+            parser.error(f"No trained model matches --runs {pattern!r} in {paths['models']}")
+        for run_dir in matches:
+            controllers.append((run_dir.name, AgentController(run_dir)))
     if not controllers:
         parser.error("Nothing to evaluate: check --runs (patterns relative to <outputs>/models, quoted)")
 
