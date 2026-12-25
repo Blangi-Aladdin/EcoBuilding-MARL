@@ -18,7 +18,7 @@ récompense MDP du lot 2 sont réutilisés sans modification.
 | [scripts/evaluate_controllers.py](../scripts/evaluate_controllers.py) | RBC et agents sur le même manifeste, tableaux et tests appariés |
 | [scripts/plot_controllers.py](../scripts/plot_controllers.py) | Semaine type, courbes d’apprentissage, compromis énergie/confort |
 | [scripts/check_action_levels.py](../scripts/check_action_levels.py) | Vérification physique des quatre niveaux sur EnergyPlus |
-| [tests/unit/test_fine_levels.py](../tests/unit/test_fine_levels.py), [tests/unit/test_rl.py](../tests/unit/test_rl.py) | 14 tests (6 + 8), sans simulation EnergyPlus ; 129 tests au total |
+| [tests/unit/test_fine_levels.py](../tests/unit/test_fine_levels.py), [tests/unit/test_rl.py](../tests/unit/test_rl.py) | Tests des espaces, des commandes et des agents sans simulation EnergyPlus |
 
 ## Quatre niveaux de puissance
 
@@ -33,10 +33,12 @@ Cooling, sur la même échelle :
 | 50 % | 1 | 1 000 W | vitesse 1 |
 | 100 % | 2 | 2 000 W | vitesse 2 |
 
-Sans `fine_levels`, le comportement et les validations sont inchangés : les 115 tests existants
-passent, et un test vérifie que les niveaux entiers produisent exactement les mêmes écritures
-d’actionneurs dans les deux modes. La validation des observations accepte 0,5 pour Heating et Cooling
-(jamais produit en mode qualifié). Le RBC continue de tourner en mode qualifié.
+En mode fin, `FineHVACSpace.sample()` tire uniformément l’un des 48 triplets physiques
+(4 × 4 × 3) sous forme de vecteur `float32`. La ventilation reste limitée à 0, 1 et 2.
+`contains()` partage le validateur de `step()`. Seul ce mode autorise 0,5 dans les commandes
+thermiques observées et la consigne de vitesse DX. Le RBC conserve le mode qualifié.
+Les wrappers PPO et SAC conservent leurs espaces respectifs et traduisent leurs actions en
+commandes physiques. En mode thermique, ils choisissent au plus un poste thermique à la fois.
 
 **Mesure physique** (`check_action_levels.py`, une semaine par niveau constant, sans ventilation) :
 
@@ -79,11 +81,11 @@ l’écart avec le RBC ne porte que sur la commande thermique. `levels` peut res
 
 | Saison | Train | Validation | Test |
 |---|---:|---:|---:|
-| winter | 38 | 2 | 2 |
+| winter | 41 | 2 | 2 |
 | spring | 36 | 1 | 2 |
 | summer | 61 | 2 | 3 |
 | autumn | 62 | 1 | 3 |
-| all | 197 | 6 | 10 |
+| all | 200 | 6 | 10 |
 
 - **gamma** = 0,99, lu dans `configs/rl/office_mdp.json`. Seed d’agent (`algo.seed`) distincte des seeds
   d’occupation et de sélection ; `gym_seed` = 42 comme `run_rbc_evaluation.py`.
@@ -97,7 +99,7 @@ Les durées sont celles mesurées sur deux cœurs ; les dossiers de sortie doive
 
 | Étape | Commande | Durée | Résultat attendu |
 |---|---|---:|---|
-| 1. Tests unitaires | `eb python -m unittest discover -s tests/unit -v` | 10 s | `Ran 129 tests` puis `OK` |
+| 1. Tests unitaires | `eb python -m unittest discover -s tests/unit -v` | 10 s | `OK` |
 | 2. Quatre niveaux sur EnergyPlus | `eb python scripts/check_action_levels.py --output /project/simulation-outputs/sinergym-runs/levels-check` | 15 s | Chauffage 0 / 84 / 168 / 336 kWh ; froid 25 % ≈ 50 % ; `severe errors 0` |
 | 3. Entraînement court | `eb python scripts/train_agent.py --set algo.total_timesteps=10752 algo.eval_freq=5376 tag=smoke` | 1 min | `[done] ppo_heating_winter_smoke_s0` |
 | 4a. Comparaison avec le RBC | `eb python scripts/evaluate_controllers.py --split validation --runs 'ppo_heating_winter_smoke_s*' --name smoke` | 15 s | Tableau RBC / agent sur les 2 semaines Validation d’hiver |
@@ -172,11 +174,14 @@ Test n’a pas été utilisé.
 
 ## Anomalies relevées pendant la fusion
 
-1. **Fin d’année (lots 1-2).** Au dernier pas de zone de l’année, EnergyPlus renvoie déjà l’année
-   suivante avec le jour 31/12. `zone_interval()` date alors le pas un an plus tard et le contrôle de
-   continuité lève « Duplicate or missing zone timestep ». Reproduit avec le RBC et l’environnement
-   qualifié sur le départ 25/12. Validation et Test ne sont pas concernés ; trois épisodes Train (départ
-   25/12) sont ignorés par `select_scenarios` en attendant une correction du lot 2.
+1. **Fin d’année (corrigée dans le lot 2).** À la clôture du pas de 23 h 45 le 31/12,
+   EnergyPlus 25.1.0 peut avancer l’année tout en conservant le jour et le mois. L’adaptateur
+   utilise alors l’année relevée à l’ouverture si elle précède d’un an celle de clôture et si
+   la date et le créneau concordent. Les contrôles de continuité restent actifs.
+   Avec le RBC par défaut et la seed Gymnasium 42, les trois épisodes Train du 25/12
+   (seeds d’occupation 80, 137 et 156) passent de 671 à 672 transitions, sans erreur sévère.
+   Ils sont réintégrés dans Train. Les anciens entraînements sur 197 épisodes utilisaient donc
+   une sélection différente.
 2. **Comportement du RBC en hiver.** Le RBC agit autour de la borne basse (chauffage sous 19,5 °C,
    arrêt à 20,5 °C) et la pièce réagit très vite à 2 000 W : la température oscille et une part importante
    des pas occupés reste sous 20 °C. C’est la référence telle que qualifiée au lot 3.

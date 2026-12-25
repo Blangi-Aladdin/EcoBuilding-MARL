@@ -1,12 +1,16 @@
 """Opt-in fine Heating/Cooling levels (0.5 = 25 %) used by the RL agents; the default stays qualified."""
 
+from itertools import product
 import unittest
 
+import gymnasium as gym
 import numpy as np
 
 from ecobuilding.actions import HVACController
 from ecobuilding.cooling import FINE_LEVELS
 from ecobuilding.observations import _valid_hvac_action
+from ecobuilding.sinergym_adapter import EcoBuildingEnv
+from ecobuilding.sinergym_adapter.model import Episode
 from test_actions import Exchange
 
 
@@ -58,8 +62,39 @@ class FineLevelTests(unittest.TestCase):
             self.fine.synchronize_cooling()
         self.assertEqual([c[1:] for c in qualified_api.calls], [c[1:] for c in self.api.calls])
 
+    def space(self, **kwargs):
+        env = EcoBuildingEnv("model", "weather", "output", Episode((1, 25)), **kwargs)
+        self.addCleanup(env.close)
+        return env.action_space
+
+    def test_default_space_is_unchanged(self):
+        self.assertEqual(self.space(), gym.spaces.MultiDiscrete([3, 3, 3]))
+
+    def test_fine_samples_cover_physical_commands_and_replay(self):
+        space = self.space(fine_levels=True)
+        space.seed(42)
+        samples = [space.sample() for _ in range(672)]
+        self.assertEqual({tuple(a) for a in samples}, set(product(FINE_LEVELS, FINE_LEVELS, range(3))))
+        space.seed(42)
+        for action in samples:
+            np.testing.assert_array_equal(action, space.sample())
+            self.assertEqual(action.dtype, np.float32)
+            self.assertTrue(space.contains(action))
+            self.assertEqual(HVACController.validate_action(action, True), tuple(action))
+
+    def test_contains_agrees_with_command_validation(self):
+        space = self.space(fine_levels=True)
+        for action in product((-1, 0, 0.25, 0.5, 1, 1.5, 2, 3), repeat=3):
+            expected = action[0] in FINE_LEVELS and action[1] in FINE_LEVELS and action[2] in range(3)
+            self.assertEqual(space.contains(action), expected, action)
+        self.assertTrue(space.contains([0, 0.5, 2]))
+        for action in (None, (0, 1), np.zeros((1, 3)), (False, 0, 0), (0, np.nan, 0), (0, 0, np.inf)):
+            self.assertFalse(space.contains(action))
+
     def test_observation_validator(self):
-        self.assertTrue(_valid_hvac_action((0.5, 0.5, 2)))
+        self.assertFalse(_valid_hvac_action((0.5, 0.5, 2)))
+        self.assertTrue(_valid_hvac_action((0.5, 0.5, 2), fine_levels=True))
+        self.assertFalse(_valid_hvac_action((0, 0, 0.5), fine_levels=True))
         self.assertTrue(_valid_hvac_action((2, 0, 1)))
         self.assertFalse(_valid_hvac_action((0, 0, 0.5)))
         self.assertFalse(_valid_hvac_action((0.25, 0, 0)))

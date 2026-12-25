@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from .actions import HVACController
-from .observations import ObservationManager, VARIABLES, numeric_candidate
+from .observations import ObservationManager, VARIABLES, numeric_candidate, zone_interval
 from .occupancy import OccupancyManager
 from .occupancy_profiles import REFERENCE, STEPS
 
@@ -103,6 +103,7 @@ class SimulationRunner:
         self.hvac.request_variables(state)
         self.observer.request_variables(state)
         commands, trace, raw, observations, errors, handles = [], [], [], [], [], []
+        zone_start = None
         last = None
         controlled = False
         setpoint_overridden = False
@@ -128,6 +129,10 @@ class SimulationRunner:
 
         @guarded
         def exogenous(s):
+            nonlocal zone_start
+            # Capture the calendar before EnergyPlus advances the year at the final report.
+            zone_start, _ = zone_interval(e.calendar_year(s), e.month(s), e.day_of_month(s),
+                                          e.hour(s), e.zone_time_step_number(s), self.steps_per_hour)
             if not handles:
                 inventory = e.list_available_api_data_csv(s).decode()
                 (output / "api-data.csv").write_text(inventory, encoding="utf-8")
@@ -184,6 +189,7 @@ class SimulationRunner:
             nonlocal controlled, setpoint_overridden
             command = commands[-1]
             obs = observer.finalize_zone_step(
+                zone_start=zone_start,
                 requested=command["requested"], last_applied=hvac.get_last_action(),
                 hvac_overrides_active=command["active"], cooling_speed_override=hvac.cooling_speed_override,
                 cooling_setpoint_override_active=setpoint_overridden,

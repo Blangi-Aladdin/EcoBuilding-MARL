@@ -9,7 +9,7 @@ import numpy as np
 
 from ecobuilding.episodes import EpisodePlan
 from ecobuilding.rl import ActionMapper, ThermalAgentEnv, load_config, run_name, select_scenarios
-from ecobuilding.rl.env import ends_on_december_31, make_base_env
+from ecobuilding.rl.env import make_base_env
 from ecobuilding.rl.evaluation import paired_comparison, run_episode, wilcoxon_signed_rank
 from sinergym_adapter.doubles import WorkerFactory
 
@@ -51,11 +51,14 @@ class MappingTests(unittest.TestCase):
 
 
 class ScenarioAndStatisticsTests(unittest.TestCase):
-    def test_season_filter_and_year_end_exclusion(self):
+    def test_season_filter_includes_year_end(self):
         plan = EpisodePlan.load()
         winter = select_scenarios(plan, "train", "winter")
         self.assertTrue(all(s.date.month in (12, 1, 2) for s in winter))
-        self.assertFalse(any(ends_on_december_31(s) for s in select_scenarios(plan, "train", "all")))
+        self.assertEqual(select_scenarios(plan, "train", "all"), plan.scenarios("train"))
+        self.assertEqual(len(winter), 41)
+        self.assertEqual([s.occupancy_seed for s in winter if s.date.strftime("%m-%d") == "12-25"],
+                         [80, 137, 156])
         self.assertEqual([s.date.strftime("%m-%d") for s in select_scenarios(plan, "validation", "winter")],
                          ["12-01", "12-10"])
         self.assertEqual(len(select_scenarios(plan, "test", "all")), 10)

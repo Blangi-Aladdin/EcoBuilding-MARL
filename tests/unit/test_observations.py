@@ -139,6 +139,55 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(zone_interval(2023,2,28,23,4,4)[1],datetime(2023,3,1))
         self.assertEqual(zone_interval(2024,12,31,23,4,4)[1],datetime(2025,1,1))
 
+    def december_step(self, slot, reported_year=2024):
+        self.api.calendar_year = lambda s: reported_year
+        self.api.month = lambda s: 12
+        self.api.day_of_month = lambda s: 31
+        self.api.day_of_year = lambda s: 366
+        self.api.hour = lambda s: 23
+        self.api.zone_time_step_number = lambda s: slot
+        self.sample(900, 23 * 3600 + slot * 900, 0)
+        return self.finish(0, zone_start=datetime(2024, 12, 31, 23, (slot - 1) * 15))
+
+    def test_calendar_year_advances_only_at_final_report(self):
+        previous = self.december_step(3)
+        time = self.december_step(4, 2025)["time"]
+        self.assertEqual(time["start"], previous["time"]["end"])
+        self.assertEqual(time["year"], 2024)
+        self.assertEqual(time["end"], "2025-01-01T00:00:00")
+
+    def test_missing_zone_step_before_year_end(self):
+        self.december_step(2)
+        with self.assertRaisesRegex(ValueError, "Duplicate or missing zone timestep"):
+            self.december_step(4, 2025)
+
+    def test_duplicate_final_zone_step(self):
+        self.december_step(4)
+        with self.assertRaisesRegex(ValueError, "Duplicate or missing zone timestep"):
+            self.december_step(4, 2025)
+
+    def test_premature_year_change_is_not_corrected(self):
+        self.december_step(2)
+        with self.assertRaisesRegex(ValueError, "Duplicate or missing zone timestep"):
+            self.december_step(3, 2025)
+
+    def test_fine_observation_actions_and_dx_override_require_opt_in(self):
+        self.manager = ObservationManager(self.api, fine_levels=True)
+        self.manager.initialize(1)
+        action = (0, 0.5, 1)
+        self.sample(900, 900, 0)
+        obs = self.finish(0, requested=action, last_applied=action, hvac_overrides_active=True,
+                          cooling_speed_override=0.5)
+        with self.assertRaisesRegex(ValueError, "Invalid HVAC action"):
+            ObservationManager.validate_observation(obs)
+        for key in ("requested", "last_applied", "active_action"):
+            obs["actions"][key] = (0, 1, 1)
+        with self.assertRaisesRegex(ValueError, "Invalid DX speed"):
+            ObservationManager.validate_observation(obs)
+        obs["diagnostics"]["cooling_speed_override"] = 1.5
+        with self.assertRaisesRegex(ValueError, "Invalid DX speed"):
+            ObservationManager.validate_observation(obs, fine_levels=True)
+
     def test_presence_and_historical_action(self):
         for index,people in enumerate((0,1,2),1):
             self.api.values["people"]=people
