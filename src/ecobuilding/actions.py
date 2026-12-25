@@ -1,9 +1,9 @@
 """Experimental Heating/Cooling/Ventilation action translation."""
-from numbers import Integral
+from numbers import Integral, Real
 
 import numpy as np
 
-from .cooling import CoolingCommand
+from .cooling import FINE_LEVELS, CoolingCommand, normalize_level
 
 HEATING = ("Schedule:Constant", "Schedule Value", "OFFICE HEATING POWER FRACTION")
 VENTILATION = ("Zone Ventilation", "Air Exchange Flow Rate", "BALANCED OUTDOOR AIR")
@@ -54,21 +54,31 @@ class CheckedExchange:
 class HVACController:
     """Bind actuator handles to one state and keep the last successful command."""
 
-    def __init__(self, exchange, *, cooling_setpoint_c, max_heating_setpoint_c=21):
+    def __init__(self, exchange, *, cooling_setpoint_c, max_heating_setpoint_c=21, fine_levels=False):
         self._exchange = CheckedExchange(exchange)
+        self._fine_levels = bool(fine_levels)
         self._cooling = CoolingCommand(
             self._exchange, setpoint_c=cooling_setpoint_c,
-            max_heating_setpoint_c=max_heating_setpoint_c,
+            max_heating_setpoint_c=max_heating_setpoint_c, fine_levels=self._fine_levels,
         )
         self.detach()
 
     @staticmethod
-    def validate_action(action):
+    def validate_action(action, fine_levels=False):
+        """Qualified mode: three integers 0, 1 or 2. Fine mode (opt-in): Heating and Cooling
+        may also be 0.5 (25 % heating, DX speed value 0.5); Ventilation keeps 0, 1 or 2."""
         if isinstance(action, np.ndarray):
             if action.shape != (3,):
                 raise ValueError("HVAC action shape must be (3,)")
         elif not isinstance(action, (list, tuple)) or len(action) != 3:
             raise ValueError("HVAC action must contain three components")
+        if fine_levels:
+            heating, cooling, ventilation = action
+            values = [normalize_level(heating, True), normalize_level(cooling, True)]
+            if (isinstance(ventilation, (bool, np.bool_)) or not isinstance(ventilation, Real)
+                    or ventilation not in (0, 1, 2)):
+                raise ValueError("Ventilation must be 0, 1 or 2")
+            return (*values, int(ventilation))
         if any(isinstance(x, (bool, np.bool_)) or not isinstance(x, Integral) or x not in (0, 1, 2)
                for x in action):
             raise ValueError("Each HVAC action must be an integer 0, 1 or 2")
@@ -102,7 +112,7 @@ class HVACController:
             raise ActuationError("EnergyPlus API error flag set before any HVAC write")
 
     def apply(self, action):
-        normalized = self.validate_action(action)
+        normalized = self.validate_action(action, self._fine_levels)
         heating, cooling, ventilation = normalized
         self._begin_writes()
         heat_handle, vent_handle = self._handles

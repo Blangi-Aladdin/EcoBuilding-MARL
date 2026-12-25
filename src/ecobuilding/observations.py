@@ -5,6 +5,18 @@ from datetime import datetime, timedelta
 from math import isclose, isfinite
 from numbers import Real
 
+# Same values as ecobuilding.cooling.FINE_LEVELS (kept local to avoid an import cycle).
+FINE_LEVELS = (0, 0.5, 1, 2)
+
+
+def _valid_hvac_action(action):
+    """Integers 0..2, plus the opt-in fine level 0.5 for Heating and Cooling only."""
+    if not isinstance(action, (list, tuple)) or len(action) != 3:
+        return False
+    def level(x, fine):
+        return (type(x) is int and 0 <= x <= 2) or (fine and type(x) is float and x == 0.5)
+    return level(action[0], True) and level(action[1], True) and level(action[2], False)
+
 
 @dataclass(frozen=True)
 class Variable:
@@ -259,7 +271,7 @@ class ObservationManager:
         if actions["active_action"] != (actions["last_applied"] if actions["hvac_overrides_active"] else None):
             raise ValueError("Inconsistent active and historical HVAC action")
         for action in (obs["actions"][key] for key in ("requested","last_applied","active_action")):
-            if action is not None and (not isinstance(action,(list,tuple)) or len(action)!=3 or any(type(x) is not int or not 0<=x<=2 for x in action)):
+            if action is not None and not _valid_hvac_action(action):
                 raise ValueError("Invalid HVAC action in observation")
         people = obs["occupancy"]["people"]
         if type(people) is not int or people not in (0,1,2) or obs["occupancy"]["presence"] != int(people>0):
@@ -270,7 +282,7 @@ class ObservationManager:
         levels = equipment["dx_speed_when_cooling"]
         if any(type(x) is not int or x not in (1,2) for x in levels) or equipment["dx_active"] != bool(levels):
             raise ValueError("Inconsistent active DX stages")
-        if obs["diagnostics"]["cooling_speed_override"] not in (0,1,2):
+        if obs["diagnostics"]["cooling_speed_override"] not in FINE_LEVELS:
             raise ValueError("Invalid DX speed override")
         energy = obs["energy"]
         for key in ("heating_j","cooling_dx_j","ventilation_j","total_j","total_kwh","total_mean_w"):

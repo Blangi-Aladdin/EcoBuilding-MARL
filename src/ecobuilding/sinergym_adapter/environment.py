@@ -40,7 +40,7 @@ class EcoBuildingEnv(gym.Env):
 
     def __init__(self, model_path, weather_path, output_root, episode, *, fields=None,
                  cooling_setpoint_c=25, startup_timeout=120, transition_timeout=15,
-                 shutdown_timeout=10, trace=False, reward_mode="mdp", reward_config=None):
+                 shutdown_timeout=10, trace=False, reward_mode="mdp", reward_config=None, fine_levels=False):
         super().__init__()
         self.model_path, self.weather_path, self.output_root = map(Path, (model_path, weather_path, output_root))
         if not isinstance(episode, Episode):
@@ -65,7 +65,12 @@ class EcoBuildingEnv(gym.Env):
         self.reward_mode = reward_mode
         self.reward_config = RewardConfig() if reward_config is None else reward_config
         self._previous_action = None
-        self.action_space = gym.spaces.MultiDiscrete([3, 3, 3])
+        # fine_levels=False keeps the qualified MultiDiscrete([3, 3, 3]) contract unchanged.
+        # fine_levels=True (opt-in, RL agents) also accepts 0.5 for Heating and Cooling,
+        # i.e. 25 % heating power or DX speed value 0.5; see ecobuilding.cooling.FINE_LEVELS.
+        self.fine_levels = bool(fine_levels)
+        self.action_space = (gym.spaces.MultiDiscrete([3, 3, 3]) if not self.fine_levels else
+                             gym.spaces.Box(0.0, 2.0, (3,), dtype=np.float32))
         self.observation_space = (state.observation_space() if self.fields is None else
                                   gym.spaces.Box(-np.inf, np.inf, (len(self.fields),), dtype=np.float32))
         self._previous_temperature = None
@@ -93,6 +98,7 @@ class EcoBuildingEnv(gym.Env):
                 worker = EcoBuildingSimulator(
                     self._episode_id, episode, profile,
                     cooling_setpoint_c=self.cooling_setpoint_c, trace=self.trace,
+                    **({"fine_levels": True} if self.fine_levels else {}),
                 )
                 self._worker = worker
                 self._status = "starting"
@@ -139,8 +145,8 @@ class EcoBuildingEnv(gym.Env):
                     raise EpisodeError("Episode failed; close or reset after safe cleanup") from self._failure
                 if status != "ready":
                     raise gym.error.ResetNeeded("A reset is required before step")
-                values = HVACController.validate_action(action)
-                if not self.action_space.contains(np.asarray(values)):
+                values = HVACController.validate_action(action, self.fine_levels)
+                if not self.fine_levels and not self.action_space.contains(np.asarray(values)):
                     raise ValueError("Action is outside MultiDiscrete([3,3,3])")
                 decision, start = self._decision, self._end
                 previous_temperature = self._previous_temperature

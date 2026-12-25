@@ -11,7 +11,7 @@ eb python -m unittest discover -s tests/unit/sinergym_adapter -t tests/unit -v
 eb python -m unittest discover -s tests/unit -v
 ```
 
-La suite complète compte 106 tests, dont les tests historiques, les 18 régressions du comparateur et les tests du MDP. Les vérificateurs Gymnasium et SB3 sont exécutés sur la projection historique et sur le MDP. Les doubles exercent notamment la sortie non nulle après le dernier rapport. [Résultats de qualification MDP](mdp-validation.md)
+Lors de la qualification du MDP, la suite complète comptait 106 tests ; elle en compte 129 depuis l’ajout du RBC (9 tests) et des agents RL (14 tests). Les 106 tests d’origine comprennent les tests historiques, les 18 régressions du comparateur et les tests du MDP. Les vérificateurs Gymnasium et SB3 sont exécutés sur la projection historique et sur le MDP. Les doubles exercent notamment la sortie non nulle après le dernier rapport. [Résultats de qualification MDP](mdp-validation.md)
 
 ## Niveau 2 — Intégration réelle
 

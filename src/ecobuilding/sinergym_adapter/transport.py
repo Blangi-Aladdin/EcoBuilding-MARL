@@ -19,7 +19,7 @@ class EpisodeCancelled(EpisodeError):
 class Action:
     episode_id: int
     decision_id: int
-    values: tuple[int, int, int]
+    values: tuple[int | float, int | float, int]   # 0.5 only with fine_levels=True
 
 
 @dataclass(frozen=True)
