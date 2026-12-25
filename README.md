@@ -9,9 +9,24 @@ Multi-Agent Reinforcement Learning.
 This project aims to optimize building energy consumption
 while maintaining indoor thermal comfort.
 
-## Passation des lots 1 et 2
+## Avancement des six lots
 
-Le modèle EnergyPlus, l’intégration Sinergym et le MDP sont opérationnels et qualifiés en simulation. Le développement RBC, l’entraînement PPO sur le bureau officiel et le prototype MARL restent à réaliser. La branche de transmission est `feature/lot1-lot2-building-environment`. La référence technique qualifiée est `cec22b6a076da718d05f7b2bc1559c3feae9bcd0`. Lors de la vérification 2.4, le commit documentaire publié était `fe9dbc894bcf7e0cfff85c3303f480a200fd9e06`.
+Les lots 1 à 4 sont intégrés à `main`.
+
+| Lot | Périmètre | Avancement |
+| --- | --- | --- |
+| 1 | Modèle EnergyPlus | Validé en simulation |
+| 2 | Environnement Sinergym/Gymnasium et MDP | Validé en simulation |
+| 3 | Contrôleur à règles (RBC) | Validé |
+| 4 | Agents PPO et SAC | Fonctionnels, optimisation de PPO en cours |
+| 5 | Apprentissage par renforcement multi-agent (MARL) | À développer |
+| 6 | Intégration, visualisation et comparaison finale | À réaliser |
+
+La [PR nº 7](https://github.com/Blangi-Aladdin/EcoBuilding-MARL/pull/7), encore ouverte, contient les corrections d’intégration des lots 1 à 4 vérifiées par **140 tests unitaires**.
+
+### Références historiques des lots 1 et 2
+
+La branche de transmission était `feature/lot1-lot2-building-environment`. La référence technique qualifiée est `cec22b6a076da718d05f7b2bc1559c3feae9bcd0`. Lors de la vérification 2.4, le commit documentaire publié était `fe9dbc894bcf7e0cfff85c3303f480a200fd9e06`.
 
 Commencez par le [guide de prise en main](docs/handover/quickstart.md), puis consultez le [rapport de transmission](docs/handover/handover.md) et l’[inventaire des ressources](docs/handover/inventory.md). La [capitalisation technique](docs/handover/technical-knowledge.md) fait partie du référentiel documentaire versionné. Le [rapport de transmission](docs/handover/handover.md#6-décisions-techniques-à-préserver) donne aussi les contrats essentiels à préserver depuis un clone.
 
@@ -20,7 +35,7 @@ Commencez par le [guide de prise en main](docs/handover/quickstart.md), puis con
 - Python
 - EnergyPlus
 - Sinergym
-- Stable-Baselines3 (PPO)
+- Stable-Baselines3 (PPO, SAC)
 - Docker
 - WSL2
 - Jupyter Notebook
@@ -191,13 +206,13 @@ Run the following commands in the **Ubuntu WSL* terminal* on Windows or in the *
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feature/lot1-lot2-building-environment https://github.com/Blangi-Aladdin/EcoBuilding-MARL.git
+git clone --branch main https://github.com/Blangi-Aladdin/EcoBuilding-MARL.git
 cd EcoBuilding-MARL
 git branch --show-current
 ls -la Dockerfile .devcontainer/devcontainer.json requirements.lock requirements-build.lock
 ```
 
-Before the final merge, the command above explicitly checks out the lots 1 and 2 delivery branch. Expect `feature/lot1-lot2-building-environment` and the four files listed above. Once these lots are integrated into `main`, you can clone with `git clone --branch main https://github.com/Blangi-Aladdin/EcoBuilding-MARL.git` and expect `main`. If access is restricted, use an authorized GitHub account. If the Docker files are missing, check the branch before starting the build.
+Verify that `git branch --show-current` prints `main` and that `ls` lists all four files. If access is restricted, use an authorized GitHub account. If the Docker files are missing, check the branch before starting the build.
 
 ### 6. Build the image
 
@@ -243,7 +258,7 @@ The expected result is `/opt/venv/bin/python`, Python 3.12.x and a `python3` ker
 
 ## Validation on a second computer
 
-The Docker image, EnergyPlus and Sinergym qualifications, and the MDP have been verified locally. Historical PPO checks are separate from training on the official Sinergym office, which remains to be done. On a second workstation, confirm GitHub access with a group member’s account, access to the qualified technical commit, a build from a clean clone, Docker permissions on native Ubuntu, reopening in VS Code, and execution of the Jupyter cell. Validate each setup on its respective system. [Quickstart checklist](docs/handover/quickstart.md#9-vérifications-restantes-sur-un-second-poste)
+The Docker image, EnergyPlus and Sinergym qualifications, and the MDP have been verified locally. For PPO and SAC training on the official Sinergym office, see the [training and evaluation guide](docs/rl.md). On a second workstation, confirm GitHub access with a group member’s account, access to the qualified technical commit, a build from a clean clone, Docker permissions on native Ubuntu, reopening in VS Code, and execution of the Jupyter cell. Validate each setup on its respective system. [Quickstart checklist](docs/handover/quickstart.md#9-vérifications-restantes-sur-un-second-poste)
 
 ## Local outputs
 
@@ -291,7 +306,7 @@ aux deux parcours. [Modèle et météo](models/README.md)
 
 Le MDP est qualifié avec **106 tests unitaires** et cinq épisodes physiques,
 dont un rejeu hivernal exact. Le RBC saisonnier (lot 3, 9 tests) et les agents
-PPO/SAC (lot 4, 14 tests) s’y ajoutent : la suite unitaire compte **129 tests**.
+PPO/SAC (lot 4, 14 tests) s’y ajoutent. La suite unitaire de `main` compte **129 tests**.
 RBC et agents sont comparés sur les mêmes manifestes.
 
 - [Contrat MDP, espace d’observation et récompense](docs/mdp.md)
