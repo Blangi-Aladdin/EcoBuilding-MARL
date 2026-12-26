@@ -35,6 +35,7 @@ class RewardConfig:
     co2_weight: float = 2.0
     humidity_weight: float = 0.1
     action_weight: float = 0.05
+    unoccupied_heating_weight: float = 0.0
 
     def __post_init__(self):
         for name, value in vars(self).items():
@@ -56,7 +57,23 @@ def _outside(value, bounds):
     return max(0.0, lower - value, value - upper)
 
 
-def interval_reward(result, previous_action, config):
+def _unoccupied_heating(result, previous_temperature, temperature, occupied):
+    """Heating kWh weighted by the 15–18 °C ramp, outside possible use and preheating."""
+    if occupied or previous_temperature is None or previous_temperature <= 15 or temperature <= 15:
+        return 0.0
+    # EnergyPlus reports the interval's simulated day (Sunday=1), including at 23:45.
+    weekday = read_number(result.physical, ("time", "weekday_api"))
+    if weekday not in range(1, 8):
+        raise ValueError(f"Invalid EnergyPlus weekday: {weekday}")
+    # Earliest arrival minus four hours through latest departure (occupancy_profiles).
+    start, end = (5, 16) if weekday in (1, 7) else (2, 21)
+    if start <= result.start.hour < end:
+        return 0.0
+    heating = joules_to_kwh(read_number(result.physical, ("energy", "heating_j")))
+    return heating * min(1.0, (temperature - 15) / 3)
+
+
+def interval_reward(result, previous_action, config, *, previous_temperature=None):
     """Evaluate actual measures and actions of the interval beginning at result.start."""
     physical = result.physical
     temperature, humidity, co2 = (read_number(physical, path) for _, path in MEASUREMENTS[:3])
@@ -86,6 +103,9 @@ def interval_reward(result, previous_action, config):
         "humidity": config.humidity_weight * components["humidity"],
         "action_change": config.action_weight * components["action_change"],
     }
+    if config.unoccupied_heating_weight:
+        components["unoccupied_heating"] = _unoccupied_heating(result, previous_temperature, temperature, occupied)
+        weighted["unoccupied_heating"] = config.unoccupied_heating_weight * components["unoccupied_heating"]
     total = -sum(weighted.values())
     return total, {
         "components": components,

@@ -18,6 +18,7 @@ from ecobuilding.episodes import EpisodePlan
 
 from .config import load_config, outputs, resolve, run_name
 from .env import ActionMapper, ThermalAgentEnv, select_scenarios
+from .features import ObservationHistory
 
 
 class MetricsCallback(BaseCallback):
@@ -135,10 +136,13 @@ class AgentController:
         with (run_dir / "vecnorm.pkl").open("rb") as stream:
             self.normalizer = pickle.load(stream)
         self.mapper = ActionMapper(self.cfg)
+        self.features = ObservationHistory(self.cfg)
 
     def reset(self):
         self.mapper.reset()
+        self.features.reset()
 
     def act(self, observation, info=None):
-        action, _ = self.model.predict(self.normalizer.normalize_obs(observation), deterministic=True)
+        inputs = self.features.transform(observation)
+        action, _ = self.model.predict(self.normalizer.normalize_obs(inputs), deterministic=True)
         return self.mapper.triple(action, observation, info)

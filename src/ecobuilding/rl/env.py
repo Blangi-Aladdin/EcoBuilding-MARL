@@ -22,6 +22,7 @@ from ecobuilding.sinergym_adapter import EcoBuildingEnv
 
 from .config import EPW, MODEL, outputs, resolve, reward_config
 from .evaluation import EpisodeTotals
+from .features import ObservationHistory
 
 SEASON_INDEX = {"winter": 0, "spring": 1, "summer": 2, "autumn": 3}
 PLAN_SPLITS = {"train": "train", "val": "validation", "validation": "validation", "test": "test"}
@@ -34,10 +35,16 @@ def season_of(scenario):
     return next(iter(indices)) if len(indices) == 1 else None
 
 
-def select_scenarios(plan, split, season):
-    scenarios = plan.scenarios(PLAN_SPLITS[split])
+def filter_season(scenarios, season):
     if season != "all":
-        scenarios = tuple(s for s in scenarios if season_of(s) == SEASON_INDEX[season])
+        names = ("autumn", "winter") if season == "cold" else (season,)
+        indices = {SEASON_INDEX[name] for name in names}
+        return tuple(s for s in scenarios if season_of(s) in indices)
+    return scenarios
+
+
+def select_scenarios(plan, split, season):
+    scenarios = filter_season(plan.scenarios(PLAN_SPLITS[split]), season)
     if not scenarios:
         raise ValueError(f"No {split} episode lies entirely in season {season}")
     return scenarios
@@ -120,7 +127,8 @@ class ThermalAgentEnv(gym.Env):
         self.mapper = ActionMapper(cfg)
         self.base = make_base_env(cfg, self.work_dir, self.scenarios[0].episode)
         self.action_space = self.mapper.space
-        self.observation_space = self.base.observation_space
+        self.features = ObservationHistory(cfg)
+        self.observation_space = self.features.space(self.base.observation_space)
         self._index = 0
         self._observation = self._info = self.totals = self.scenario = None
 
@@ -140,9 +148,10 @@ class ThermalAgentEnv(gym.Env):
         self.work_dir.mkdir(parents=True, exist_ok=True)
         observation, info = self.base.reset(seed=int(self.cfg["gym_seed"]), options=self.scenario.reset_options())
         self.mapper.reset()
+        self.features.reset()
         self.totals = EpisodeTotals()
         self._observation, self._info = observation, info
-        return observation, {"control_start": self.scenario.date.strftime("%m-%d"),
+        return self.features.transform(observation), {"control_start": self.scenario.date.strftime("%m-%d"),
                              "occupancy_seed": self.scenario.occupancy_seed}
 
     def step(self, action):
@@ -153,7 +162,7 @@ class ThermalAgentEnv(gym.Env):
         compact = {"command": command}
         if terminated or truncated:
             compact["episode_metrics"] = self.totals.summary()
-        return observation, reward, terminated, truncated, compact
+        return self.features.transform(observation), reward, terminated, truncated, compact
 
     def close(self):
         try:

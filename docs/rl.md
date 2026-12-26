@@ -72,6 +72,17 @@ l’écart avec le RBC ne porte que sur la commande thermique. `levels` peut res
 
 - **Observation** : l’état qualifié à 20 composantes, normalisé par `VecNormalize` (statistiques dans
   `vecnorm.pkl`, à garder avec le modèle).
+- **Option expérimentale** : `extended_observations=true` ajoute quatre valeurs avant normalisation
+  et le suffixe `_obs24` au nom du modèle. La valeur par défaut est `false`, y compris pour les
+  anciens modèles. Le contrôleur rechargé utilise la configuration enregistrée du modèle.
+  Les 20 valeurs originales restent dans le même ordre. Les entrées 21 à 24 sont, dans l’ordre :
+  variation du CO₂ intérieur sur 15 min (ppm), variations des températures intérieure puis extérieure
+  sur 1 h (°C), délai jusqu’au prochain créneau nominal (heures, plafonné à 4).
+  Les variations comparent la dernière mesure aux mesures d’un et de quatre pas auparavant.
+  L’historique repart de l’observation initiale à chaque épisode. Une variation vaut zéro tant que
+  sa mesure antérieure manque. Le délai utilise l’horloge simulée et les créneaux fixes du lundi
+  au vendredi de 8 h à 12 h et de 13 h à 18 h. Il vaut zéro pendant ces créneaux ou en présence
+  observée. Le calcul ne consulte ni le profil d’occupation généré ni la météo future.
 - **Récompense** : `interval_reward` du lot 2. La clé `reward:` du YAML surcharge `RewardConfig`
   (par exemple `occupied_temperature_weight`, `energy_scale_kwh`, `action_weight`). Les noms de runs
   contiennent les surcharges (`otw6` pour `occupied_temperature_weight: 6`).
@@ -86,6 +97,9 @@ l’écart avec le RBC ne porte que sur la commande thermique. `levels` peut res
 | summer | 61 | 2 | 3 |
 | autumn | 62 | 1 | 3 |
 | all | 200 | 6 | 10 |
+
+Le filtre `season=cold` réunit les épisodes entiers d’automne et d’hiver dans l’ordre du manifeste
+(103 Train et 3 Validation).
 
 - **gamma** = 0,99, lu dans `configs/rl/office_mdp.json`. Seed d’agent (`algo.seed`) distincte des seeds
   d’occupation et de sélection ; `gym_seed` = 42 comme `run_rbc_evaluation.py`.
@@ -109,6 +123,21 @@ Les durées sont celles mesurées sur deux cœurs ; les dossiers de sortie doive
 Les sorties des étapes 3 et 4 sont dans `simulation-outputs/sinergym-runs/rl/` (`models/`, `results/`,
 `figures/`, `log.csv`). Un agent entraîné 10 752 pas n’est pas encore performant : ces étapes vérifient
 la chaîne complète, pas le résultat. L’étape 5 exige Python 3.12.3, donc l’image Docker.
+
+### Chauffage à vide
+
+L’option `reward.unoccupied_heating_weight=1.0` ajoute une pénalité au PPO-Froid.
+À zéro (défaut), les cinq composantes historiques restent inchangées. Le supplément vaut
+le coefficient multiplié par les kWh de chauffage mesurés et par
+`clip((T_moyenne_du_pas - 15) / 3, 0, 1)`. Il est nul en présence d’occupants ou si la
+température connue avant la décision est inférieure ou égale à 15 °C, y compris au premier
+pas où la mesure initiale fait foi.
+
+Le calendrier des présences possibles protège les quatre heures avant la première arrivée
+possible et toute la plage de présence. Le supplément est donc nul de 02 h à 21 h en semaine
+et de 05 h à 16 h le week-end (fin exclue). Le jour simulé et l’heure de début du pas
+déterminent cette plage, sans lecture des présences futures. Les commandes restent libres.
+Pour comparer les récompenses historiques, évaluer tous les modèles avec `reward: {}`.
 
 ## Commandes
 

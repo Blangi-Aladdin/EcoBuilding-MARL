@@ -182,7 +182,8 @@ class EcoBuildingEnv(gym.Env):
                 observation, info = self._project(result, previous_temperature)
                 reward = 0.0
                 if self.reward_mode == "mdp":
-                    reward, info["reward"] = interval_reward(result, previous_action, self.reward_config)
+                    reward, info["reward"] = interval_reward(
+                        result, previous_action, self.reward_config, previous_temperature=previous_temperature)
                 if last:
                     worker.confirm_exit(self.shutdown_timeout)
                 with self._lifecycle:
@@ -256,7 +257,7 @@ class EcoBuildingEnv(gym.Env):
         return episode, profile
 
     def _remember_temperature(self, result):
-        if self.fields is None:
+        if self.fields is None or (self.reward_mode == "mdp" and self.reward_config.unoccupied_heating_weight):
             self._previous_temperature = state.interval_temperature(result.physical)
 
     def _project(self, result, previous_temperature=None):
