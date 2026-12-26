@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG = ROOT / "configs/rl/agent.yaml"
 MODEL = ROOT / "models/office_1zone.epJSON"
 EPW = ROOT / "models/weather/FRA_BF_Belfort.Fontaine.072960_TMYx.2011-2025.epw"
-SEASONS = ("winter", "spring", "summer", "autumn", "all")
+SEASONS = ("winter", "spring", "summer", "autumn", "cold", "all")
 
 
 def resolve(path):
@@ -44,6 +44,8 @@ def load_config(path=DEFAULT_CONFIG, overrides=()):
 
 
 def validate(cfg):
+    if not isinstance(cfg.get("extended_observations", False), bool):
+        raise ValueError("extended_observations must be a boolean")
     if cfg["season"] not in SEASONS:
         raise ValueError(f"season must be one of {SEASONS}")
     if cfg["mode"] not in ("heating", "thermal"):
@@ -79,6 +81,8 @@ def run_name(cfg):
         name += "_lv" + "-".join(f"{float(x):g}" for x in sorted(cfg["levels"]))
     if cfg["ventilation"] != "rbc":
         name += f"_vent-{cfg['ventilation']}"
+    if cfg.get("extended_observations"):
+        name += "_obs24"
     for key, value in sorted((cfg.get("reward") or {}).items()):
         name += f"_{_abbreviation(key)}{value:g}" if isinstance(value, (int, float)) else f"_{_abbreviation(key)}"
     if cfg.get("tag"):

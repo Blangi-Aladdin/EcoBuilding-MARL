@@ -22,8 +22,8 @@ import pandas as pd
 from ecobuilding.controllers import RBCConfig, SeasonalRBC
 from ecobuilding.episodes import EpisodePlan
 from ecobuilding.rl.agent import AgentController
-from ecobuilding.rl.config import DEFAULT_CONFIG, EPW, MODEL, load_config, outputs, resolve
-from ecobuilding.rl.env import SEASON_INDEX, make_base_env, season_of
+from ecobuilding.rl.config import DEFAULT_CONFIG, EPW, MODEL, SEASONS, load_config, outputs, resolve
+from ecobuilding.rl.env import filter_season, make_base_env
 from ecobuilding.rl.evaluation import METRICS, paired_comparison, run_episode
 
 
@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="reward, seeds and paths used for everyone")
     parser.add_argument("--set", nargs="*", default=[])
     parser.add_argument("--split", choices=("validation", "test"), default="validation")
-    parser.add_argument("--season", default=None, help="winter|spring|summer|autumn|all (default: from --config)")
+    parser.add_argument("--season", choices=SEASONS, help="cold = autumn and winter (default: from --config)")
     parser.add_argument("--manifest", type=Path, help="exported manifest to replay (same as run_rbc_evaluation.py)")
     parser.add_argument("--runs", nargs="*", default=[], help="glob patterns of trained runs in <outputs>/models")
     parser.add_argument("--no-rbc", action="store_true", help="do not evaluate the RBC baseline")
@@ -55,8 +55,7 @@ def main():
             parser.error(str(exc))
     else:
         scenarios = plan.scenarios(args.split)
-    if season != "all":
-        scenarios = tuple(s for s in scenarios if season_of(s) == SEASON_INDEX[season])
+    scenarios = filter_season(scenarios, season)
     if not scenarios:
         parser.error(f"No {args.split} scenario lies entirely in season {season}")
 

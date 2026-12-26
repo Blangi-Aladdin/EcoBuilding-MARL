@@ -27,6 +27,53 @@ class RewardTests(unittest.TestCase):
         }
         return Result(1, 0, start, start + timedelta(minutes=15), physical, action, action)
 
+    def heating_cost(self, *, hour=0, minute=0, weekday=2, previous=16, current=18,
+                     people=0, weight=1, heating=900_000):
+        result = self.interval(datetime(2025, 1, 1, hour, minute), temperature=current,
+                               people=people, energy_j=1_800_000)
+        result.physical["time"] = {"weekday_api": weekday}
+        result.physical["energy"]["heating_j"] = heating
+        original, detail = interval_reward(result, None, self.config, previous_temperature=previous)
+        self.assertNotIn("unoccupied_heating", detail["weighted"])
+        reward, detail = interval_reward(result, None, RewardConfig(unoccupied_heating_weight=weight),
+                                         previous_temperature=previous)
+        cost = detail["weighted"]["unoccupied_heating"]
+        self.assertAlmostEqual(original - reward, cost)
+        return cost
+
+    def test_heating_ramp_and_recovery(self):
+        for current, expected in ((14, 0), (15, 0), (16.5, .125), (18, .25), (22, .25)):
+            self.assertAlmostEqual(self.heating_cost(current=current), expected)
+        for previous in (None, 14, 15):
+            self.assertEqual(self.heating_cost(previous=previous), 0)
+        self.assertEqual(self.heating_cost(people=1), 0)
+        self.assertEqual(self.heating_cost(heating=0), 0)
+        self.assertEqual(self.heating_cost(weight=.5), .125)
+        with self.assertRaises(ValueError):
+            RewardConfig(unoccupied_heating_weight=-1)
+
+    def test_heating_uses_simulated_day_and_interval_start(self):
+        for day in range(1, 8):
+            start, end = (5, 16) if day in (1, 7) else (2, 21)
+            for hour, minute, expected in ((start-1, 45, .25), (start, 0, 0),
+                                            (end-1, 45, 0), (end, 0, .25), (23, 45, .25)):
+                self.assertEqual(self.heating_cost(weekday=day, hour=hour, minute=minute), expected)
+
+    def test_preheat_windows_protect_all_possible_arrivals(self):
+        from ecobuilding.occupancy_profiles import Parameters
+
+        params = Parameters()
+        for day in range(1, 8):
+            weekend = day in (1, 7)
+            arrivals = params.weekend_arrival_steps if weekend else params.arrival_steps
+            departures = params.weekend_departure_steps if weekend else params.departure_steps
+            for slot in range(96):
+                protected = min(arrivals) - 16 <= slot < max(departures)
+                with self.subTest(day=day, slot=slot):
+                    cost = self.heating_cost(weekday=day, hour=slot // 4, minute=15 * (slot % 4),
+                                             previous=15.01, current=16.5)
+                    self.assertAlmostEqual(cost, 0 if protected else .125)
+
     def test_five_components_and_weighted_sum(self):
         start = datetime(2025, 1, 1)
         result = self.interval(start, temperature=18, humidity=30, co2=1500, energy_j=900_000)

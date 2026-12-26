@@ -10,8 +10,45 @@ import numpy as np
 from ecobuilding.episodes import EpisodePlan
 from ecobuilding.rl import ActionMapper, ThermalAgentEnv, load_config, run_name, select_scenarios
 from ecobuilding.rl.env import make_base_env
+from ecobuilding.rl.features import ObservationHistory, scheduled_delay
 from ecobuilding.rl.evaluation import paired_comparison, run_episode, wilcoxon_signed_rank
 from sinergym_adapter.doubles import WorkerFactory
+
+
+class FeatureTests(unittest.TestCase):
+    def test_schedule_uses_simulated_clock_and_observed_presence(self):
+        obs = np.zeros(20, dtype=np.float32)
+        for day, hour, people, expected in (
+                (0, 0, 0, 4), (0, 6.5, 0, 1.5), (1, 7.75, 0, .25), (2, 8, 0, 0),
+                (3, 12, 0, 1), (4, 12.25, 0, .75), (4, 13, 0, 0), (4, 18, 0, 4),
+                (5, 10, 0, 4), (6, 10, 2, 0), (0, 6, 1, 0), (4, 23.75, 0, 4)):
+            with self.subTest(day=day, hour=hour, people=people):
+                obs[8] = people
+                for index, phase in ((9, hour / 24), (11, day / 7)):
+                    obs[index:index + 2] = np.sin(2*np.pi*phase), np.cos(2*np.pi*phase)
+                self.assertEqual(scheduled_delay(obs), expected)
+
+    def test_trends_use_only_completed_intervals_and_reset(self):
+        history = ObservationHistory({"extended_observations": True})
+        obs = np.zeros(20, dtype=np.float32)
+        obs[8] = 1
+        for i in range(7):
+            obs[0], obs[2], obs[3] = 20 + i, 800 - 10*i, 5 - i
+            result = history.transform(obs)
+            np.testing.assert_array_equal(result[:20], obs)
+            np.testing.assert_array_equal(result[20:], [-10 if i else 0, 4 if i >= 4 else 0,
+                                                        -4 if i >= 4 else 0, 0])
+        history.reset()
+        np.testing.assert_array_equal(history.transform(obs)[20:], np.zeros(4))
+
+    def test_legacy_config_and_run_name(self):
+        cfg = load_config()
+        self.assertFalse(cfg.pop("extended_observations"))
+        raw = np.zeros(20, dtype=np.float32)
+        self.assertIs(ObservationHistory(cfg).transform(raw), raw)
+        self.assertNotEqual(run_name(cfg), run_name(dict(cfg, extended_observations=True)))
+        with self.assertRaises(ValueError):
+            load_config(overrides=["extended_observations=1"])
 
 
 class MappingTests(unittest.TestCase):
@@ -51,6 +88,16 @@ class MappingTests(unittest.TestCase):
 
 
 class ScenarioAndStatisticsTests(unittest.TestCase):
+    def test_cold_is_autumn_and_winter_in_manifest_order(self):
+        plan = EpisodePlan.load()
+        season = load_config(overrides=["season=cold"])["season"]
+        for split, count in (("train", 103), ("validation", 3)):
+            expected = select_scenarios(plan, split, "autumn") + select_scenarios(plan, split, "winter")
+            cold = select_scenarios(plan, split, season)
+            self.assertEqual(len(cold), count)
+            self.assertEqual(cold, tuple(s for s in plan.scenarios(split) if s in expected))
+        self.assertEqual([s.occupancy_seed for s in cold], [10003, 10004, 10005])
+
     def test_season_filter_includes_year_end(self):
         plan = EpisodePlan.load()
         winter = select_scenarios(plan, "train", "winter")
@@ -84,6 +131,60 @@ class EnvironmentTests(unittest.TestCase):
             guard.start()
             self.addCleanup(guard.stop)
         self.cfg = load_config(overrides=[f"outputs={self.root / 'rl'}"])
+
+    def test_corrected_zone_history_and_heating_penalty_across_resets(self):
+        # The HVAC callback still sees the preceding mean. Zone reporting
+        # publishes the new one, including the last preparatory interval.
+        temperatures = (15, 18, 16.5, 15, 19, 18)
+
+        def setup(worker):
+            read = worker.observer._read
+
+            def read_zone(keys):
+                values = read(keys)
+                if "indoor_c" in values:
+                    index = worker.completed + int(worker.phase == "control")
+                    if "people" in values:
+                        values["indoor_c"] = temperatures[index]
+                    else:
+                        values["indoor_c"] = temperatures[index - 1] if index else 12
+                return values
+
+            worker.observer._read = read_zone
+
+        cfg = dict(self.cfg, season="cold", mode="thermal", ventilation="rbc",
+                   extended_observations=True, reward={"unoccupied_heating_weight": 1.0})
+        env = ThermalAgentEnv(cfg, "validation")
+        self.addCleanup(env.close)
+        with patch("ecobuilding.sinergym_adapter.environment.EcoBuildingSimulator", WorkerFactory(setup=setup)):
+            for _ in range(2):
+                obs, _ = env.reset(seed=42)
+                self.assertEqual(obs[0], 15)
+                np.testing.assert_array_equal(obs[18:23], np.zeros(5))
+                # The double supplies 0.02 kWh of heating per interval.
+                for i, penalty in enumerate((0, .01, 0, 0, .02), 1):
+                    obs, reward, _, _, _ = env.step(6)
+                    self.assertEqual(obs[0], temperatures[i])
+                    self.assertEqual(obs[18], temperatures[i] - temperatures[i - 1])
+                    self.assertEqual(obs[21], temperatures[i] - temperatures[i - 4] if i >= 4 else 0)
+                    self.assertEqual(obs[8], 0)
+                    self.assertAlmostEqual(reward, -92700 / 3600000 - penalty)
+                    self.assertAlmostEqual(env._info["reward"]["weighted"]["unoccupied_heating"], penalty)
+
+    def test_extended_state_preserves_agent_commands_and_prefix(self):
+        env = ThermalAgentEnv(dict(self.cfg, mode="thermal", ventilation="agent",
+                                   extended_observations=True), "validation")
+        self.addCleanup(env.close)
+        self.assertEqual(env.observation_space.shape, (24,))
+        self.assertIsNone(env.mapper.rbc)
+        self.assertEqual(list(env.action_space.nvec), [7, 3])
+        obs, _ = env.reset(seed=0)
+        self.assertTrue(env.observation_space.contains(obs))
+        for action, command in [([4, 0], (0.5, 0, 0)), ([2, 2], (0, 0.5, 2))]:
+            obs, _, _, _, info = env.step(action)
+            self.assertTrue(env.observation_space.contains(obs))
+            np.testing.assert_array_equal(obs[:20], env._observation)
+            self.assertEqual(info["command"], command)
 
     def test_full_episode_with_rbc_ventilation_and_metrics(self):
         env = ThermalAgentEnv(self.cfg, "validation")

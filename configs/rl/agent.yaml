@@ -1,15 +1,16 @@
 # RL agent (lot 4): PPO / SAC on EcoBuildingEnv with four Heating/Cooling levels.
 # Override any key on the command line:  --set season=summer mode=thermal algo.seed=1 reward.occupied_temperature_weight=6
-season: winter            # winter | spring | summer | autumn | all  (episodes whose 7 control days are in that season)
+season: winter            # winter | spring | summer | autumn | cold (autumn + winter) | all
 mode: heating             # heating -> Discrete(4), cooling kept off;  thermal -> Discrete(7), heating OR cooling
 levels: [0, 0.25, 0.5, 1.0]   # fraction of capacity when the agent turns a device on (0, 25, 50, 100 %)
 continuous: false         # Box action snapped to the nearest level (required by SAC)
+extended_observations: false  # append three measured trends and a nominal occupancy countdown
 ventilation: rbc          # rbc: CO2 rule of SeasonalRBC (same as the baseline) | agent: 3 levels chosen by the agent | none
 rbc_config: configs/rbc/office_default.json   # used for the ventilation rule and as the baseline controller
 episode_plan: configs/rl/office_mdp.json      # Train / Validation / Test manifests (lot 2)
 cooling_setpoint_c: 25    # qualified DX setpoint
 gym_seed: 42              # seed passed to EcoBuildingEnv.reset (same default as run_rbc_evaluation.py)
-reward: {}                # RewardConfig overrides, e.g. {energy_scale_kwh: 0.5, occupied_temperature_weight: 6.0}
+reward: {}                # Optional protected heating penalty: {unoccupied_heating_weight: 1.0} (default 0)
 tag: ''                   # optional suffix of the run name
 outputs: simulation-outputs/sinergym-runs/rl   # models, logs, results (writable in the eb container)
 
