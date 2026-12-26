@@ -10,6 +10,7 @@ import gymnasium as gym
 import numpy as np
 
 from ecobuilding.actions import HVACController
+from ecobuilding.cooling import FINE_LEVELS
 from ecobuilding.occupancy import OccupancyManager
 from ecobuilding.occupancy_profiles import generate
 
@@ -33,6 +34,26 @@ DEFAULT_FIELDS = (
     Field(("occupancy", "people"), "people"),
     Field(("energy", "total_j"), "J"),
 )
+
+
+class FineHVACSpace(gym.Space):
+    """Physical command triples, with four thermal levels and three ventilation levels."""
+
+    def __init__(self):
+        super().__init__(shape=(3,), dtype=np.float32)
+
+    def sample(self, mask=None, probability=None):
+        if mask is not None or probability is not None:
+            raise NotImplementedError("Fine HVAC sampling is uniform only")
+        heating, cooling = self.np_random.choice(FINE_LEVELS, size=2)
+        return np.array([heating, cooling, self.np_random.integers(3)], dtype=self.dtype)
+
+    def contains(self, x):
+        try:
+            HVACController.validate_action(x, fine_levels=True)
+        except (ValueError, TypeError, OverflowError):
+            return False
+        return True
 
 
 class EcoBuildingEnv(gym.Env):
@@ -69,8 +90,7 @@ class EcoBuildingEnv(gym.Env):
         # fine_levels=True (opt-in, RL agents) also accepts 0.5 for Heating and Cooling,
         # i.e. 25 % heating power or DX speed value 0.5; see ecobuilding.cooling.FINE_LEVELS.
         self.fine_levels = bool(fine_levels)
-        self.action_space = (gym.spaces.MultiDiscrete([3, 3, 3]) if not self.fine_levels else
-                             gym.spaces.Box(0.0, 2.0, (3,), dtype=np.float32))
+        self.action_space = FineHVACSpace() if self.fine_levels else gym.spaces.MultiDiscrete([3, 3, 3])
         self.observation_space = (state.observation_space() if self.fields is None else
                                   gym.spaces.Box(-np.inf, np.inf, (len(self.fields),), dtype=np.float32))
         self._previous_temperature = None

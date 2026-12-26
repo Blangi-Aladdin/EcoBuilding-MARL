@@ -5,17 +5,16 @@ from datetime import datetime, timedelta
 from math import isclose, isfinite
 from numbers import Real
 
-# Same values as ecobuilding.cooling.FINE_LEVELS (kept local to avoid an import cycle).
-FINE_LEVELS = (0, 0.5, 1, 2)
+from .cooling import FINE_LEVELS
 
 
-def _valid_hvac_action(action):
+def _valid_hvac_action(action, fine_levels=False):
     """Integers 0..2, plus the opt-in fine level 0.5 for Heating and Cooling only."""
     if not isinstance(action, (list, tuple)) or len(action) != 3:
         return False
     def level(x, fine):
         return (type(x) is int and 0 <= x <= 2) or (fine and type(x) is float and x == 0.5)
-    return level(action[0], True) and level(action[1], True) and level(action[2], False)
+    return level(action[0], fine_levels) and level(action[1], fine_levels) and level(action[2], False)
 
 
 @dataclass(frozen=True)
@@ -100,8 +99,9 @@ def zone_interval(year, month, day, hour, slot, steps_per_hour):
 
 
 class ObservationManager:
-    def __init__(self, exchange, variables=VARIABLES):
+    def __init__(self, exchange, variables=VARIABLES, *, fine_levels=False):
         self.exchange = exchange
+        self._fine_levels = bool(fine_levels)
         self.variables = variables
         self.detach()
 
@@ -173,12 +173,18 @@ class ObservationManager:
         self._samples.append({"seconds": seconds, "end_seconds": end_seconds, **values})
         return dict(self._samples[-1])
 
-    def finalize_zone_step(self, *, requested=None, last_applied=None, hvac_overrides_active=False,
+    def finalize_zone_step(self, *, zone_start=None, requested=None, last_applied=None, hvac_overrides_active=False,
                            cooling_speed_override=0, cooling_setpoint_override_active=False, occupancy_override_active=False):
         self._check_context()
         e, s = self.exchange, self._state
         year, month, day = e.calendar_year(s), e.month(s), e.day_of_month(s)
         hour, slot, steps_h = e.hour(s), e.zone_time_step_number(s), e.num_time_steps_in_hour(s)
+        # At midnight EnergyPlus can advance calendar_year before changing 12/31.
+        # Require the opening callback to confirm this exact final interval.
+        if (zone_start is not None and (month, day, hour, slot) == (12, 31, 23, steps_h)
+                and year == zone_start.year + 1
+                and zone_interval(zone_start.year, month, day, hour, slot, steps_h)[0] == zone_start):
+            year = zone_start.year
         start, end = zone_interval(year, month, day, hour, slot, steps_h)
         seconds = e.zone_time_step(s) * 3600
         if not self._samples or not isclose(sum(r["seconds"] for r in self._samples), seconds,
@@ -244,7 +250,7 @@ class ObservationManager:
                             "unusual":[k for k in ("indoor_rh_pct","outdoor_rh_pct") if final[k]>100],
                             "unavailable":[k for k,h in self._handles.items() if h<0]},
         }
-        self.validate_observation(obs)
+        self.validate_observation(obs, fine_levels=self._fine_levels)
         self._last = deepcopy(obs)
         self._samples.clear()
         return obs
@@ -253,7 +259,7 @@ class ObservationManager:
         return deepcopy(self._last)
 
     @staticmethod
-    def validate_observation(obs):
+    def validate_observation(obs, *, fine_levels=False):
         required = {"time","indoor","outdoor","occupancy","actions","equipment","energy","diagnostics"}
         if not isinstance(obs, dict) or not required.issubset(obs):
             raise ValueError("Incomplete zone observation")
@@ -271,7 +277,7 @@ class ObservationManager:
         if actions["active_action"] != (actions["last_applied"] if actions["hvac_overrides_active"] else None):
             raise ValueError("Inconsistent active and historical HVAC action")
         for action in (obs["actions"][key] for key in ("requested","last_applied","active_action")):
-            if action is not None and not _valid_hvac_action(action):
+            if action is not None and not _valid_hvac_action(action, fine_levels):
                 raise ValueError("Invalid HVAC action in observation")
         people = obs["occupancy"]["people"]
         if type(people) is not int or people not in (0,1,2) or obs["occupancy"]["presence"] != int(people>0):
@@ -282,7 +288,7 @@ class ObservationManager:
         levels = equipment["dx_speed_when_cooling"]
         if any(type(x) is not int or x not in (1,2) for x in levels) or equipment["dx_active"] != bool(levels):
             raise ValueError("Inconsistent active DX stages")
-        if obs["diagnostics"]["cooling_speed_override"] not in FINE_LEVELS:
+        if obs["diagnostics"]["cooling_speed_override"] not in (FINE_LEVELS if fine_levels else (0, 1, 2)):
             raise ValueError("Invalid DX speed override")
         energy = obs["energy"]
         for key in ("heating_j","cooling_dx_j","ventilation_j","total_j","total_kwh","total_mean_w"):

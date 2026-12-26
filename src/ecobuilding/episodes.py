@@ -186,12 +186,14 @@ class EpisodePlan:
             json.dump(manifest, stream, indent=2)
             stream.write("\n")
 
-    def load_manifest(self, path):
+    def load_manifest(self, path, *, expected_split=None):
         """Replay the recorded dates without drawing from the training RNG."""
         with Path(path).open(encoding="utf-8") as stream:
             data = json.load(stream)
         records = data.pop("scenarios")
         split = data["split"]
+        if expected_split is not None and split != expected_split:
+            raise ValueError(f"Manifest split {split!r} does not match --split {expected_split!r}")
         if split not in self.splits or data != self._manifest_metadata(split):
             raise ValueError("Manifest metadata differs from the episode plan")
         scenarios = tuple(EpisodeScenario.from_record(row, self.reference_year) for row in records)

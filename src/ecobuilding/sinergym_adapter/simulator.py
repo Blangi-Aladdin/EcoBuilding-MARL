@@ -104,7 +104,7 @@ class EcoBuildingSimulator(EnergyPlus):
         self.applied = None
         self.hvac = HVACController(self.exchange, cooling_setpoint_c=cooling_setpoint_c, fine_levels=fine_levels)
         self.occupancy = OccupancyManager(self.exchange)
-        self.observer = ObservationManager(self.exchange)
+        self.observer = ObservationManager(self.exchange, fine_levels=fine_levels)
         self._requested_state = None
         self._bound = False
         self._origin = None
@@ -238,6 +238,7 @@ class EcoBuildingSimulator(EnergyPlus):
         if controlled and (not self._action_applied_in_zone or action is None or action.values != self.applied):
             raise EpisodeError("Finalized a zone without its applied action")
         physical = self.observer.finalize_zone_step(
+            zone_start=self._zone[0],
             requested=action.values if controlled else None,
             last_applied=self.hvac.get_last_action(), hvac_overrides_active=controlled,
             cooling_speed_override=self.hvac.cooling_speed_override,
