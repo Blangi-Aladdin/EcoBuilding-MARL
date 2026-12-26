@@ -88,6 +88,43 @@ class RewardTests(unittest.TestCase):
             _, detail = interval_reward(self.interval(result.end, temperature=21), None, self.config)
             self.assertEqual(detail["constraints"]["season"], after)
 
+    def test_current_zone_temperature_drives_state_delta_and_reward_after_reset(self):
+        def setup(worker):
+            observer = worker.observer
+            read = observer._read
+
+            def read_temperatures(keys):
+                values = read(keys)
+                if "indoor_c" in values:
+                    # HVAC reports the previous zone mean until zone reporting completes.
+                    index = worker.completed + int(worker.phase == "control")
+                    if "people" in values:
+                        values["indoor_c"] = (18, 22, 16)[index]
+                    else:
+                        values["indoor_c"] = (12, 18, 22)[index]
+                return values
+
+            observer._read = read_temperatures
+
+        model = Path(__file__).resolve().parents[3] / "models/office_1zone.epJSON"
+        with TemporaryDirectory() as directory, patch(
+                "ecobuilding.sinergym_adapter.environment.EcoBuildingSimulator", WorkerFactory(setup=setup)):
+            root = Path(directory)
+            weather = root / "fixture.epw"
+            weather.touch()
+            env = EcoBuildingEnv(model, weather, root, Episode((12, 10)))
+            try:
+                for _ in range(2):
+                    initial, _ = env.reset(options=dict(occupancy_mode="explicit", occupancy_profile=[1] * 96))
+                    self.assertEqual((initial[0], initial[18]), (18, 0))
+                    for action, expected in (([2, 0, 0], (22, 4, 0)), ([0, 0, 0], (16, -6, 2.4))):
+                        obs, reward, _, _, info = env.step(action)
+                        self.assertEqual((obs[0], obs[18]), expected[:2])
+                        self.assertAlmostEqual(info["reward"]["weighted"]["temperature"], expected[2])
+                        self.assertAlmostEqual(reward, -sum(info["reward"]["weighted"].values()))
+            finally:
+                env.close()
+
     def test_facade_reward_alignment_actions_and_reset(self):
         model = Path(__file__).resolve().parents[3] / "models/office_1zone.epJSON"
         factory = WorkerFactory()
