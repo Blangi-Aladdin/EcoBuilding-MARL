@@ -78,6 +78,18 @@ class ObservationTests(unittest.TestCase):
         self.assertAlmostEqual(obs["energy"]["total_mean_w"],1666.6666666666667)
         self.assertEqual(obs["time"]["hvac_seconds"],[300,600])
 
+    def test_zone_temperature_replaces_stale_hvac_readings_only(self):
+        self.api.values.update(indoor_c=14, indoor_rh_pct=40, co2_ppm=600)
+        self.sample(300, 300, 0)
+        self.api.values.update(indoor_rh_pct=55, co2_ppm=900)
+        self.sample(600, 900, 0)
+        self.api.values.update(indoor_c=22, indoor_rh_pct=60, co2_ppm=950)
+        obs = self.finish(0)
+        means = obs["diagnostics"]["substep_means"]
+        self.assertEqual(means["indoor_c"], 22)
+        self.assertEqual(means["indoor_rh_pct"], 50)
+        self.assertEqual(means["co2_ppm"], 800)
+
     def test_heating_energy_is_read_once(self):
         self.sample(300,300,1000)
         self.sample(600,900,2000)

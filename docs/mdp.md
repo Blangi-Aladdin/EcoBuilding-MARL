@@ -8,8 +8,8 @@ L’environnement expose une décision HVAC toutes les 15 minutes. L’objectif 
 
 | Position | Nom | Unité | Source et temporalité |
 |---:|---|---|---|
-| 1 | `indoor_temperature` | °C | `diagnostics.substep_means.indoor_c`, moyenne pondérée des sous-pas HVAC terminés |
-| 2 | `indoor_relative_humidity` | % | `diagnostics.substep_means.indoor_rh_pct`, même moyenne |
+| 1 | `indoor_temperature` | °C | `diagnostics.substep_means.indoor_c`, moyenne EnergyPlus du quart d’heure courant lue après le rapport de zone |
+| 2 | `indoor_relative_humidity` | % | `diagnostics.substep_means.indoor_rh_pct`, moyenne pondérée des sous-pas HVAC terminés |
 | 3 | `indoor_co2` | ppm | `diagnostics.substep_means.co2_ppm`, même moyenne |
 | 4 | `outdoor_temperature` | °C | `outdoor.outdoor_c`, rapport de fin de zone |
 | 5 | `outdoor_relative_humidity` | % | `outdoor.outdoor_rh_pct`, rapport de fin de zone |

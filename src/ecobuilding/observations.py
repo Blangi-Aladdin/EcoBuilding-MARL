@@ -198,7 +198,7 @@ class ObservationManager:
         final = self._read(k for k,v in self.variables.items() if v.mode in ("zone","both","zone_sum"))
         integrals, summed = {}, {}
         for key, spec in self.variables.items():
-            if spec.mode not in ("mean", "both", "sum"):
+            if key == "indoor_c" or spec.mode not in ("mean", "both", "sum"):
                 continue
             values = [r[key] for r in self._samples]
             if spec.mode == "sum":
@@ -206,6 +206,9 @@ class ObservationManager:
             else:
                 integrals[key] = sum(r[key] * r["seconds"] for r in self._samples)
         means = {k:v/seconds for k,v in integrals.items()}
+        # Zone Mean Air Temperature is already averaged by EnergyPlus. During HVAC
+        # reporting it still describes the previous zone interval.
+        means["indoor_c"] = final["indoor_c"]
         people = final["people"]
         if people not in (0,1,2):
             raise ValueError(f"Unexpected discrete occupancy {people}")
