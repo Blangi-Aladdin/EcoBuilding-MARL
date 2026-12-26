@@ -24,8 +24,15 @@ def info(month=1):
 class RBCConfigTests(unittest.TestCase):
     def test_default_configuration(self):
         config = RBCConfig()
+        self.assertEqual(config.heating_hysteresis_c, 1.0)
+        self.assertEqual(config.high_heating_offset_c, 1.75)
         self.assertEqual(config.occupied_low_co2_ppm, 800)
         self.assertEqual(config.occupied_high_co2_ppm, 1000)
+
+    def test_default_configuration_file_matches_dataclass(self):
+        root = Path(__file__).resolve().parents[2]
+        loaded = RBCConfig.load(root / "configs/rbc/office_default.json")
+        self.assertEqual(loaded, RBCConfig())
 
     def test_load_and_invalid_keys(self):
         with TemporaryDirectory() as directory:
@@ -53,9 +60,11 @@ class SeasonalRBCTests(unittest.TestCase):
 
     def test_winter_heating_levels_and_hysteresis(self):
         self.assertEqual(self.controller.act(observation(18.0, 700, 1), info(1)), (2, 0, 0))
+        self.assertEqual(self.controller.act(observation(18.5, 700, 1), info(1)), (1, 0, 0))
         self.assertEqual(self.controller.act(observation(19.5, 700, 1), info(1)), (1, 0, 0))
         self.assertEqual(self.controller.act(observation(20.0, 700, 1), info(1)), (1, 0, 0))
-        self.assertEqual(self.controller.act(observation(20.6, 700, 1), info(1)), (0, 0, 0))
+        self.assertEqual(self.controller.act(observation(20.6, 700, 1), info(1)), (1, 0, 0))
+        self.assertEqual(self.controller.act(observation(21.1, 700, 1), info(1)), (0, 0, 0))
 
     def test_summer_cooling_levels_and_hysteresis(self):
         self.assertEqual(self.controller.act(observation(27.6, 700, 1), info(7)), (0, 2, 0))

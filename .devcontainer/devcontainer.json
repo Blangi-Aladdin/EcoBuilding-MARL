@@ -5,6 +5,7 @@
     "context": "..",
     "options": ["--platform=linux/amd64"]
   },
+  "forwardPorts": [8501],
   "remoteUser": "ubuntu",
   "customizations": {
     "vscode": {

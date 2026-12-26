@@ -43,8 +43,8 @@ def _finite_number(value, name, *, minimum=None):
 
 @dataclass(frozen=True)
 class RBCConfig:
-    heating_hysteresis_c: float = 0.5
-    high_heating_offset_c: float = 1.5
+    heating_hysteresis_c: float = 1.0
+    high_heating_offset_c: float = 1.75
     cooling_hysteresis_c: float = 0.5
     high_cooling_offset_c: float = 1.5
     occupied_low_co2_ppm: float = 800.0
