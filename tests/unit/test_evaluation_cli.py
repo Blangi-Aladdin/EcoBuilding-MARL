@@ -1,6 +1,7 @@
 """Evaluation CLI checks without EnergyPlus or trained agents."""
 
 import io
+from types import SimpleNamespace
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,3 +59,50 @@ class EvaluationCLITests(unittest.TestCase):
                 compare.main()
         agent.assert_not_called()
         self.assertFalse(self.env.call_args.kwargs["fine_levels"])
+
+
+class RBCExecutionTests(unittest.TestCase):
+    def test_occupied_thermal_violation_is_counted_separately(self):
+        class FakeEnv:
+            def __init__(*_args):
+                pass
+
+            def reset(self, **_kwargs):
+                observation = SimpleNamespace(tolist=lambda: [0] * 20)
+                return observation, {"physical": {}}
+
+            def step(self, _action):
+                observation = SimpleNamespace(tolist=lambda: [0] * 20)
+                physical = {
+                    "time": {"month": 1},
+                    "occupancy": {"people": 1},
+                    "diagnostics": {
+                        "substep_means": {
+                            "indoor_c": 19,
+                            "co2_ppm": 800,
+                            "indoor_rh_pct": 50,
+                        }
+                    },
+                    "energy": {
+                        "total_j": 0,
+                        "heating_j": 0,
+                        "cooling_dx_j": 0,
+                        "ventilation_j": 0,
+                    },
+                }
+                info = {"physical": physical}
+                return observation, 0.0, False, True, info
+
+            def close(self):
+                pass
+
+        scenario = SimpleNamespace(
+            episode=SimpleNamespace(steps=1),
+            reset_options=lambda: {},
+        )
+        controller = SimpleNamespace(reset=lambda: None, act=lambda *_args: (0, 0, 0))
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(rbc, "EcoBuildingEnv", FakeEnv):
+                totals = rbc.execute(Path(directory), scenario, controller, 42)
+        self.assertEqual(totals["temperature_violation_steps"], 1)
+        self.assertEqual(totals["occupied_temperature_violation_steps"], 1)

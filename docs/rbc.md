@@ -36,11 +36,11 @@ Les bornes occupées sont celles du contrat MDP :
 | Été | 23–26 °C |
 | Automne | 20–26 °C |
 
-La politique agit avec une bande d’hystérésis de 0,5 °C par défaut :
+La politique agit avec une bande d’hystérésis de 1,0 °C par défaut :
 
-- chauffage niveau 2 sous la borne basse moins 1,5 °C ;
-- chauffage niveau 1 sous la borne basse moins 0,5 °C ;
-- chauffage niveau 0 à partir de la borne basse plus 0,5 °C ;
+- chauffage niveau 2 sous la borne basse moins 1,75 °C ;
+- chauffage niveau 1 sous la borne basse moins 1,0 °C ;
+- chauffage niveau 0 à partir de la borne basse plus 1,0 °C ;
 - refroidissement niveau 1 au-dessus de la borne haute plus 0,5 °C ;
 - refroidissement niveau 2 au-dessus de la borne haute plus 1,5 °C ;
 - refroidissement niveau 0 en dessous de la borne haute moins 0,5 °C.
@@ -105,12 +105,36 @@ Les sorties sont créées dans un dossier nouveau contenant :
 
 - un résumé global ;
 - un résumé par épisode ;
+- le nombre de violations thermiques occupées ;
 - les observations, actions, récompenses et diagnostics ;
 - les empreintes du modèle, de la météo et du plan ;
 - les paramètres RBC utilisés.
 
 La sortie actuelle doit être créée avec `--output`. Les sorties de la campagne
 restent hors Git sous `simulation-outputs/`.
+
+## Local Streamlit dashboard
+
+The [apps/streamlit/app.py](../apps/streamlit/app.py) application displays
+summaries and episodes from completed RBC evaluations under
+`simulation-outputs/sinergym-runs/`. It does not launch a simulation or
+change the controller configuration.
+
+It distinguishes all-step and occupied thermal violations, shows reward and
+violations by episode, and identifies identical result sets. Older result
+directories without the occupied-temperature metric remain readable and show
+that metric as unavailable.
+
+After rebuilding or reopening the Dev Container to install the updated
+dependencies, run this command from the repository root:
+
+```bash
+streamlit run apps/streamlit/app.py --server.address 0.0.0.0 --server.port 8501
+```
+
+Then open `http://localhost:8501` in a browser. The results directory can be
+changed in the interface. Simulation outputs and the weather file remain
+local and outside Git.
 
 Pour rejouer une liste exportée :
 

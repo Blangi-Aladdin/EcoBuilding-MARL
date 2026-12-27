@@ -53,6 +53,7 @@ def execute(output, scenario, controller, gym_seed):
         "ventilation_j": 0.0,
         "occupied_steps": 0,
         "temperature_violation_steps": 0,
+        "occupied_temperature_violation_steps": 0,
         "temperature_violation_c_sum": 0.0,
         "co2_violation_steps": 0,
         "humidity_violation_steps": 0,
@@ -92,6 +93,9 @@ def execute(output, scenario, controller, gym_seed):
                 totals["occupied_steps"] += int(occupied)
                 violation_c = violation(temperature, limits)
                 totals["temperature_violation_steps"] += int(violation_c > 0)
+                totals["occupied_temperature_violation_steps"] += int(
+                    occupied and violation_c > 0
+                )
                 totals["temperature_violation_c_sum"] += violation_c
                 totals["co2_violation_steps"] += int(occupied and co2 > 1000)
                 totals["humidity_violation_steps"] += int(occupied and not 40 <= humidity <= 60)
@@ -183,7 +187,8 @@ def main():
     for key in (
         "transitions", "reward", "energy_kwh", "heating_kwh",
         "cooling_dx_kwh", "ventilation_kwh", "occupied_steps",
-        "temperature_violation_steps", "temperature_violation_c_sum",
+        "temperature_violation_steps", "occupied_temperature_violation_steps",
+        "temperature_violation_c_sum",
         "co2_violation_steps", "humidity_violation_steps", "action_changes",
     ):
         aggregate[key] = sum(row[key] for row in episode_summaries)
