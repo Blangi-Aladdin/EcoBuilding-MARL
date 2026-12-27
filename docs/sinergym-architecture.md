@@ -54,6 +54,20 @@ sequenceDiagram
 | Après rapport système | Collecter chaque sous-pas HVAC finalisé. |
 | Après rapport de zone | Dans les hooks Sinergym redéfinis, finaliser et publier l’intervalle, puis attendre la prochaine action. Le hook de contexte est vide. |
 
+### Diagnostics refroidissement
+
+Les diagnostics de refroidissement distinguent la disponibilité/consigne/vitesse
+commandées, utilisées ou rapportées, ainsi que leurs moyennes et valeurs finales
+sur les sous-pas. Les intégrales DX restent calculées indépendamment des champs
+diagnostiques et ne remplacent pas les bilans d'énergie existants.
+
+Lorsqu'une commande de refroidissement est OFF, `setpoint_commanded_c` vaut
+`null`. Le contrôleur ne rétablit pas explicitement la consigne native : selon
+le schedule sous-jacent et les éventuelles durées d'override précédentes, le
+schedule ou le dernier override peut encore être rapporté à 25 °C. La consigne
+effective doit donc être lue comme une mesure de zone/sous-pas, pas déduite
+uniquement de la commande agent.
+
 Chaque action contrôle 900 s, soit 96 transitions par jour et 672 par semaine. Une trajectoire comporte une observation de plus que le nombre de transitions. L’amorçage, à la fin des sept jours préparatoires par défaut, ne contribue pas au bilan contrôlé. L’occupation observable décrit le dernier intervalle terminé. Un changement d’occupation peut donc apparaître avec un décalage d’un pas vu de la décision. Le profil futur reste interne.
 
 La dernière transition attend la sortie naturelle du worker et son code zéro. `close()` réveille les côtés bloqués et attend la fin du worker avant de détacher les gestionnaires, d’effacer les callbacks et de détruire l’état. Un worker encore actif après délai conserve son état et empêche un reset. Les erreurs remontent avec leur cause lorsqu’elle est disponible. Le calendrier est à quatre pas par heure, sans DST ni année imposée. Les fenêtres traversant une année ou un jour intercalaire potentiel sont rejetées.
