@@ -139,7 +139,7 @@ class StreamlitDashboardTests(unittest.TestCase):
             (comparison / "meta.json").write_text(json.dumps({
                 "split": "validation",
                 "season": "winter",
-                "scenarios": [{"control_start": "12-01"}],
+                "scenarios": [{"control_start": "12-01", "occupancy_seed": 10000}],
             }), encoding="utf-8")
             (comparison / "stats.csv").write_text(
                 "controller,metric,mean_difference\n"
@@ -163,6 +163,23 @@ class StreamlitDashboardTests(unittest.TestCase):
             comparisons, errors = load_comparisons(root)
             self.assertEqual(comparisons, [])
             self.assertRegex(errors[0], "required comparison metrics")
+
+            (comparison / "episodes.csv").write_text(
+                f"{header}\n{values}\n"
+                "rbc,rbc,1,12-01,10000,"
+                + ",".join("1" for _ in COMPARISON_NUMERIC_FIELDS)
+                + "\n",
+                encoding="utf-8",
+            )
+            (comparison / "meta.json").write_text(json.dumps({
+                "split": "validation",
+                "season": "winter",
+                "scenarios": [{"control_start": "12-01", "occupancy_seed": 10000}],
+            }), encoding="utf-8")
+            load_comparisons.clear()
+            comparisons, errors = load_comparisons(root)
+            self.assertEqual(comparisons, [])
+            self.assertRegex(errors[0], "identical scenarios")
 
             (comparison / "episodes.csv").write_text(
                 f"{header}\n" + values.replace("-1", "nan", 1),

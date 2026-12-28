@@ -147,6 +147,45 @@ def comparison_summary(rows):
     return summary
 
 
+def _scenario_key(row):
+    return row["scenario"], row["control_start"], row["occupancy_seed"]
+
+
+def _valid_scenario_alignment(rows):
+    grouped = {}
+    run_scenarios = set()
+    for row in rows:
+        grouped.setdefault(row["controller"], set()).add(_scenario_key(row))
+        run_key = row["run"], _scenario_key(row)
+        if run_key in run_scenarios:
+            return False
+        run_scenarios.add(run_key)
+    scenario_sets = list(grouped.values())
+    return bool(scenario_sets) and all(scenarios == scenario_sets[0] for scenarios in scenario_sets)
+
+
+def _valid_meta_scenarios(meta, rows):
+    if not meta:
+        return True
+    scenarios = meta.get("scenarios", [])
+    if not isinstance(scenarios, list):
+        return False
+    expected = []
+    for scenario in scenarios:
+        if (
+            not isinstance(scenario, dict)
+            or not isinstance(scenario.get("control_start"), str)
+            or not valid_count(scenario.get("occupancy_seed"))
+        ):
+            return False
+        expected.append((scenario["control_start"], scenario["occupancy_seed"]))
+    actual = sorted({
+        (row["control_start"], row["occupancy_seed"])
+        for row in rows
+    })
+    return sorted(expected) == actual
+
+
 @st.cache_data(ttl=30)
 def load_comparisons(results_dir):
     comparisons = []
@@ -196,6 +235,8 @@ def load_comparisons(results_dir):
             if (
                 not valid_count(row["scenario"])
                 or not valid_count(row["occupancy_seed"])
+                or not isinstance(row.get("control_start"), str)
+                or not row["control_start"]
                 or row["occupied_violation_pct"] > 100
                 or row["occupied_steps"] > row["transitions"]
                 or row["temperature_violation_steps"] > row["transitions"]
@@ -205,6 +246,9 @@ def load_comparisons(results_dir):
             rows.append(row)
         if not valid:
             errors.append(f"{episodes_path}: required comparison metrics are missing or invalid")
+            continue
+        if not _valid_scenario_alignment(rows):
+            errors.append(f"{episodes_path}: controllers do not use identical scenarios")
             continue
 
         meta = {}
@@ -220,6 +264,9 @@ def load_comparisons(results_dir):
                 continue
             if not isinstance(meta.get("scenarios", []), list):
                 errors.append(f"{meta_path}: scenarios must be a JSON list")
+                continue
+            if not _valid_meta_scenarios(meta, rows):
+                errors.append(f"{meta_path}: scenarios do not match episodes.csv")
                 continue
 
         stats = []
