@@ -22,7 +22,11 @@ except ModuleNotFoundError:
     sys.modules["streamlit"] = streamlit
 
 from apps.streamlit.app import (
+    COMPARISON_NUMERIC_FIELDS,
+    COMPARISON_METRICS,
+    comparison_summary,
     identical_result_groups,
+    load_comparisons,
     load_runs,
     parse_results_dir,
 )
@@ -108,6 +112,92 @@ class StreamlitDashboardTests(unittest.TestCase):
             {"name": "third", "fingerprint": "different"},
         ]
         self.assertEqual(identical_result_groups(runs), [["first", "second"]])
+
+    def test_load_comparison_accepts_rl_results_and_rejects_invalid_rows(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            comparison = root / "rl" / "results" / "validation"
+            comparison.mkdir(parents=True)
+            fields = [
+                "controller", "run", "scenario", "control_start", "occupancy_seed",
+                *COMPARISON_NUMERIC_FIELDS,
+            ]
+            row = {
+                "controller": "ppo_heating_winter",
+                "run": "ppo_heating_winter_s0",
+                "scenario": "0",
+                "control_start": "12-01",
+                "occupancy_seed": "10000",
+            }
+            for field in COMPARISON_NUMERIC_FIELDS:
+                row[field] = "-1" if field == "reward" else "1"
+            header = ",".join(fields)
+            values = ",".join(row[field] for field in fields)
+            (comparison / "episodes.csv").write_text(
+                f"{header}\n{values}\n", encoding="utf-8"
+            )
+            (comparison / "meta.json").write_text(json.dumps({
+                "split": "validation",
+                "season": "winter",
+                "scenarios": [{"control_start": "12-01", "occupancy_seed": 10000}],
+            }), encoding="utf-8")
+            (comparison / "stats.csv").write_text(
+                "controller,metric,mean_difference\n"
+                "ppo_heating_winter,reward,-1\n",
+                encoding="utf-8",
+            )
+
+            comparisons, errors = load_comparisons(root)
+
+            self.assertEqual(errors, [])
+            self.assertEqual([item["name"] for item in comparisons], ["validation"])
+            self.assertEqual(comparisons[0]["meta"]["season"], "winter")
+            self.assertEqual(comparisons[0]["stats"][0]["metric"], "reward")
+            self.assertEqual(comparison_summary(comparisons[0]["rows"])[0]["reward"], -1)
+
+            (comparison / "episodes.csv").write_text(
+                f"{header}\n" + values.replace("ppo_heating_winter_s0", ""),
+                encoding="utf-8",
+            )
+            load_comparisons.clear()
+            comparisons, errors = load_comparisons(root)
+            self.assertEqual(comparisons, [])
+            self.assertRegex(errors[0], "required comparison metrics")
+
+            (comparison / "episodes.csv").write_text(
+                f"{header}\n{values}\n"
+                "rbc,rbc,1,12-01,10000,"
+                + ",".join("1" for _ in COMPARISON_NUMERIC_FIELDS)
+                + "\n",
+                encoding="utf-8",
+            )
+            (comparison / "meta.json").write_text(json.dumps({
+                "split": "validation",
+                "season": "winter",
+                "scenarios": [{"control_start": "12-01", "occupancy_seed": 10000}],
+            }), encoding="utf-8")
+            load_comparisons.clear()
+            comparisons, errors = load_comparisons(root)
+            self.assertEqual(comparisons, [])
+            self.assertRegex(errors[0], "identical scenarios")
+
+            (comparison / "episodes.csv").write_text(
+                f"{header}\n" + values.replace("-1", "nan", 1),
+                encoding="utf-8",
+            )
+            load_comparisons.clear()
+            comparisons, errors = load_comparisons(root)
+            self.assertEqual(comparisons, [])
+            self.assertRegex(errors[0], "required comparison metrics")
+
+            (comparison / "episodes.csv").write_text(
+                f"{header}\n{values}\n", encoding="utf-8"
+            )
+            (comparison / "meta.json").write_text("[]", encoding="utf-8")
+            load_comparisons.clear()
+            comparisons, errors = load_comparisons(root)
+            self.assertEqual(comparisons, [])
+            self.assertRegex(errors[0], "expected a JSON object")
 
 
 if __name__ == "__main__":

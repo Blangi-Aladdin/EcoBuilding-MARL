@@ -116,14 +116,20 @@ restent hors Git sous `simulation-outputs/`.
 ## Local Streamlit dashboard
 
 The [apps/streamlit/app.py](../apps/streamlit/app.py) application displays
-summaries and episodes from completed RBC evaluations under
+completed RBC evaluations and controller comparisons under
 `simulation-outputs/sinergym-runs/`. It does not launch a simulation or
-change the controller configuration.
+change a controller configuration.
 
 It distinguishes all-step and occupied thermal violations, shows reward and
 violations by episode, and identifies identical result sets. Older result
 directories without the occupied-temperature metric remain readable and show
 that metric as unavailable.
+
+The comparison tab discovers `episodes.csv` folders produced by
+`scripts/evaluate_controllers.py`, including `rl/results/<name>/`. It shows
+mean metrics per controller, episode rows, paired statistics and campaign
+metadata. Use the metric selector to switch between reward, energy, comfort,
+command changes and peak power.
 
 After rebuilding or reopening the Dev Container to install the updated
 dependencies, run this command from the repository root:
