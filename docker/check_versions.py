@@ -24,6 +24,7 @@ for name, expected in {
     "stable-baselines3": "2.7.1",
     "torch": "2.9.1+cpu",
     "ipykernel": "6.30.1",
+    "streamlit": "1.68.0",
 }.items():
     actual = version(name)
     if actual != expected:

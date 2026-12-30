@@ -1,5 +1,7 @@
 # Valider l’intégration Sinergym
 
+> **Archives historiques hors Git.** Les chemins sous `simulation-outputs/` cités comme preuves sont relatifs à la racine du dépôt. Demandez les archives au groupe pour consulter les résultats d’origine. Un nouveau calcul produit une campagne distincte.
+
 Les commandes utilisent la fonction Bash `eb` du [guide d’utilisation](sinergym-usage.md#commandes-docker-et-chemins).
 
 ## Niveau 1 — Suite rapide
@@ -11,7 +13,7 @@ eb python -m unittest discover -s tests/unit/sinergym_adapter -t tests/unit -v
 eb python -m unittest discover -s tests/unit -v
 ```
 
-Lors de la qualification du MDP, la suite complète comptait 106 tests ; elle en compte 129 depuis l’ajout du RBC (9 tests) et des agents RL (14 tests). Les 106 tests d’origine comprennent les tests historiques, les 18 régressions du comparateur et les tests du MDP. Les vérificateurs Gymnasium et SB3 sont exécutés sur la projection historique et sur le MDP. Les doubles exercent notamment la sortie non nulle après le dernier rapport. [Résultats de qualification MDP](mdp-validation.md)
+Lors de la qualification du MDP, la suite complète comptait 106 tests. Le [README](../README.md#environnement-sinergym-officiel) donne le bilan de la suite élargie. Les 106 tests d’origine comprennent les tests historiques, les 18 régressions du comparateur et les tests du MDP. Les vérificateurs Gymnasium et SB3 sont exécutés sur la projection historique et sur le MDP. Les doubles exercent notamment la sortie non nulle après le dernier rapport. [Résultats de qualification MDP](mdp-validation.md)
 
 ## Niveau 2 — Intégration réelle
 
@@ -58,4 +60,4 @@ Les sept campagnes 37.2.5 ont vérifié sur le prototype les commandes HVAC, l�
 
 La phase E de la 37.2.7.5 a confirmé l’équivalence physique exacte entre EnergyPlus direct et le package Sinergym officiel sur les **14 scénarios compatibles**. Les références directes régénérées concordent avec les archives historiques. La campagne couvre **3 072 transitions**, **23 033 sous-pas HVAC** et **25 461 lectures du prédicteur DX**. Les 14 paires de copies epJSON et les 14 paires de CSV natifs sont identiques octet pour octet. Les observations, les commandes et les bilans énergétiques concordent selon les critères historiques, avec les tolérances inchangées. Les cinq scénarios hors contrat restent exclus.
 
-Les neuf tests d’intégration physique ont réussi. Sur l’ensemble de la qualification finale, les 59 exécutions EnergyPlus ont retourné le code 0 et les journaux ne signalent aucun avertissement ni erreur sévère ou fatale. Les preuves détaillées sont conservées localement sous `simulation-outputs/`. [Rapport final, archive locale](../simulation-outputs/lot2-sinergym-prototype/results/37.2.7.5-final-qualification/qualification-simplifiee/README.md) · [Comparaisons et empreintes, archive locale](../simulation-outputs/lot2-sinergym-prototype/results/37.2.7.5-final-qualification/qualification-simplifiee/equivalence-verifiee.json)
+Les neuf tests d’intégration physique ont réussi. Sur l’ensemble de la qualification finale, les 59 exécutions EnergyPlus ont retourné le code 0 et les journaux ne signalent aucun avertissement ni erreur sévère ou fatale. Les preuves détaillées sont conservées localement sous `simulation-outputs/`. Rapport final, archive locale (`simulation-outputs/lot2-sinergym-prototype/results/37.2.7.5-final-qualification/qualification-simplifiee/README.md`) · Comparaisons et empreintes, archive locale (`simulation-outputs/lot2-sinergym-prototype/results/37.2.7.5-final-qualification/qualification-simplifiee/equivalence-verifiee.json`)

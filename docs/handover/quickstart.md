@@ -1,10 +1,10 @@
 # Prise en main d’EcoBuilding-MARL
 
-EcoBuilding-MARL simule un bureau monozone pour étudier le pilotage du chauffage, de la climatisation et de la ventilation selon la consommation électrique et le confort. EnergyPlus calcule la physique du bâtiment. L’adaptateur Sinergym expose les commandes et le MDP dans un environnement Gymnasium. Le modèle, l’adaptateur et le MDP sont qualifiés en simulation. Les stratégies RBC, PPO et MARL relèvent des lots suivants. [Rapport de transmission](handover.md)
+EcoBuilding-MARL simule un bureau monozone pour étudier le pilotage du chauffage, de la climatisation et de la ventilation selon la consommation électrique et le confort. EnergyPlus calcule la physique du bâtiment. L’adaptateur Sinergym expose les commandes et le MDP dans un environnement Gymnasium. Le modèle, l’adaptateur et le MDP sont qualifiés en simulation. Le RBC et les agents PPO/SAC sont intégrés à `main`. Le prototype MARL reste à développer. [Rapport de transmission](handover.md)
 
 ## 1. Préparer le poste
 
-Le parcours qualifié utilise Docker en mode conteneurs Linux, avec une image `linux/amd64`. Prévoyez Git et un terminal Bash sous Ubuntu natif ou Ubuntu dans WSL2. VS Code et Dev Containers sont facultatifs pour le parcours en ligne de commande. Pour installer Docker Engine sous Ubuntu natif, suivez le [README](../../README.md#linux-ubuntu-natif).
+Le parcours qualifié utilise Docker en mode conteneurs Linux, avec une image `linux/amd64`. Prévoyez Git et un terminal Bash sous Ubuntu natif ou Ubuntu dans WSL2. VS Code et Dev Containers sont facultatifs pour le parcours en ligne de commande. Pour installer Docker Engine sous Ubuntu natif, suivez le [README](../../README.md#linux-ubuntu-native).
 
 Sous **Windows 11**, ouvrez **PowerShell en administrateur** pour installer Ubuntu si nécessaire. Redémarrez si Windows le demande, puis ouvrez Ubuntu une première fois pour initialiser votre compte Linux.
 
@@ -21,7 +21,7 @@ winget install --id Docker.DockerDesktop --exact
 winget install --id Microsoft.VisualStudioCode --exact
 ```
 
-Si la distribution nommée `Ubuntu` est en version 1, exécutez `wsl --set-version Ubuntu 2` dans PowerShell. Démarrez Docker Desktop, sélectionnez les conteneurs Linux et activez l’intégration de votre distribution dans **Settings → Resources → WSL Integration**. Pour utiliser VS Code, ouvrez un nouveau PowerShell après l’installation et installez les extensions suivantes. [Procédure Windows détaillée](../../README.md#windows-11-avec-wsl2)
+Si la distribution nommée `Ubuntu` est en version 1, exécutez `wsl --set-version Ubuntu 2` dans PowerShell. Démarrez Docker Desktop, sélectionnez les conteneurs Linux et activez l’intégration de votre distribution dans **Settings → Resources → WSL Integration**. Pour utiliser VS Code, ouvrez un nouveau PowerShell après l’installation et installez les extensions suivantes. [Procédure Windows détaillée](../../README.md#windows-11-with-wsl2)
 
 ```powershell
 code --install-extension ms-vscode-remote.remote-wsl
@@ -37,18 +37,20 @@ docker version
 
 ## 2. Cloner GitHub et retrouver la version qualifiée
 
-Dans le **terminal Ubuntu**, exécutez ces commandes pour un nouveau clone. Le commit technique de référence est `cec22b6a076da718d05f7b2bc1559c3feae9bcd0`, accessible sur la [branche des lots 1 et 2](https://github.com/Blangi-Aladdin/EcoBuilding-MARL/tree/feature/lot1-lot2-building-environment).
+Dans le **terminal Ubuntu**, clonez la branche courante pour disposer des lots 1 à 4.
 
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feature/lot1-lot2-building-environment https://github.com/Blangi-Aladdin/EcoBuilding-MARL.git
+git clone --branch main https://github.com/Blangi-Aladdin/EcoBuilding-MARL.git
 cd EcoBuilding-MARL
-git cat-file -e 'cec22b6a076da718d05f7b2bc1559c3feae9bcd0^{commit}'
+git branch --show-current
 git log -1 --oneline
 ```
 
-Si le commit est introuvable ou si GitHub refuse l’accès, arrêtez-vous et demandez au groupe l’accès à la référence de transmission ou un export Git. Restez sur la branche de transmission pour conserver les guides publiés. Lors de la vérification 2.4, le commit documentaire publié était `fe9dbc894bcf7e0cfff85c3303f480a200fd9e06`. Pour rejouer strictement la version technique qualifiée, utilisez au besoin `git switch --detach cec22b6a076da718d05f7b2bc1559c3feae9bcd0` dans une copie de travail dédiée. Les guides de passation ont été ajoutés après ce commit. La [capitalisation technique](technical-knowledge.md) fait partie du référentiel documentaire versionné. Le [rapport publié](handover.md#6-décisions-techniques-à-préserver) résume les contrats à préserver. Les preuves détaillées sont à récupérer séparément. [Inventaire](inventory.md#5-inventaire-des-preuves-de-validation)
+Vérifiez que Git affiche `main`. Si GitHub refuse l’accès, demandez-le au groupe.
+
+**Reproduction historique des lots 1 et 2 uniquement.** Lors de la vérification 2.4, le commit documentaire publié était `fe9dbc894bcf7e0cfff85c3303f480a200fd9e06`. Pour rejouer strictement la version technique qualifiée, utilisez au besoin `git switch --detach cec22b6a076da718d05f7b2bc1559c3feae9bcd0` dans une copie de travail dédiée. Les guides de passation ont été ajoutés après ce commit. La [capitalisation technique](technical-knowledge.md) fait partie du référentiel documentaire versionné. Le [rapport publié](handover.md#6-décisions-techniques-à-préserver) résume les contrats à préserver. Les preuves détaillées sont à récupérer séparément. [Inventaire](inventory.md#5-inventaire-des-preuves-de-validation)
 
 ## 3. Installer l’environnement et préparer la météo
 
@@ -97,7 +99,7 @@ eb() {
     -e PYTHONPATH=/project/src:/usr/local/EnergyPlus-25-1-0 \
     -v "$repo/src:/project/src:ro" -v "$repo/models:/project/models:ro" \
     -v "$repo/scripts:/project/scripts:ro" -v "$repo/tests:/project/tests:ro" \
-    -v "$repo/configs:/project/configs:ro" \
+    -v "$repo/configs:/project/configs:ro" -v "$repo/apps:/project/apps:ro" \
     -v "$repo/simulation-outputs/sinergym-runs:/project/simulation-outputs/sinergym-runs" \
     -w /project ecobuilding-marl:dev "$@"
 }
@@ -115,7 +117,7 @@ eb python scripts/run_sinergym_episode.py --config configs/simulation/sinergym_o
 
 ## 6. Tester et reproduire les qualifications
 
-Les trois commandes suivantes s’exécutent via `eb`, depuis la **racine du dépôt dans le terminal Ubuntu**. La première exécute la suite unitaire : 129 tests depuis le lot 4, soit les 106 tests du MDP qualifié, 9 tests du RBC (lot 3) et 14 tests des agents RL ([vérification rapide du lot 4](../rl.md#vérification-rapide)). Les deux suivantes lancent des simulations physiques. La variable d’environnement active explicitement les huit tests d’intégration Sinergym.
+Les trois commandes suivantes s’exécutent via `eb`, depuis la **racine du dépôt dans le terminal Ubuntu**. La première exécute la suite unitaire complète ([bilan dans le README](../../README.md#environnement-sinergym-officiel)). Les deux suivantes lancent des simulations physiques. La variable d’environnement active explicitement les huit tests d’intégration Sinergym.
 
 ```bash
 eb python -m unittest discover -s tests/unit -v
@@ -137,9 +139,9 @@ eb python scripts/validation/check_mdp_qualification.py "$out/episodes" --report
 Depuis le **même terminal**, l’exemple ci-dessous enregistre les manifestes Train, Validation et Test dans un nouveau dossier. Il lance une seule décision sur le premier épisode Train, avec les 20 observations et la récompense du MDP. `scenario.reset_options()` transmet notamment le calendrier et la seed d’occupation. L’ordre des commandes est chauffage, Cooling, ventilation, chacun de niveau 0 à 2. Le bloc `finally` ferme le worker même lors d’un arrêt avant la fin de l’épisode. [Contrat du MDP](../mdp.md) · [Épisodes et manifestes](../mdp-episodes.md)
 
 ```bash
-run=$(mktemp -d "$repo/simulation-outputs/sinergym-runs/prise-en-main-XXXXXX")
-out="/project/simulation-outputs/sinergym-runs/${run##*/}"
-eb python - "$out" <<'PY'
+run=$(mktemp -d "$repo/simulation-outputs/sinergym-runs/manifests-XXXXXX")
+manifests="/project/simulation-outputs/sinergym-runs/${run##*/}"
+eb python - "$manifests" <<'PY'
 import sys
 from pathlib import Path
 
@@ -169,7 +171,7 @@ finally:
 PY
 ```
 
-Les manifestes fixes de Validation et Test sont utilisables par les futurs agents avec `EpisodePlan.load_manifest()`. Conservez les mêmes couples date et seed pour comparer RBC et PPO. Le dépôt fournit les démonstrations à actions prescrites, les qualifications pseudo-aléatoires et l’interface Gymnasium pour brancher un agent. Il reste à développer la stratégie RBC, à entraîner PPO sur ce bureau et à intégrer le prototype MARL.
+La variable Bash `manifests` contient le chemin du dossier dans le conteneur. Sur l’hôte, les mêmes fichiers se trouvent dans `$run`. Réutilisez les mêmes manifestes pour le [rejeu RBC](../rbc.md#rejeu-rbc) et la [comparaison avec PPO/SAC](../rl.md). Réservez Test à l’évaluation finale.
 
 ## 8. Résoudre les problèmes courants
 
@@ -192,4 +194,4 @@ Les manifestes fixes de Validation et Test sont utilisables par les futurs agent
 - Vérifier l’ouverture du Dev Container dans VS Code et la cellule Jupyter de contrôle du README.
 - Confirmer l’accès à l’EPW, son empreinte et le succès de `--validate-only` sur le poste destinataire.
 
-[Checklist d’installation du README](../../README.md#validation-sur-un-second-ordinateur)
+[Checklist d’installation du README](../../README.md#validation-on-a-second-computer)

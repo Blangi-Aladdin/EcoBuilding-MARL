@@ -22,7 +22,7 @@ Les lots 1 à 4 sont intégrés à `main`.
 | 5 | Apprentissage par renforcement multi-agent (MARL) | À développer |
 | 6 | Intégration, visualisation et comparaison finale | À réaliser |
 
-La [PR nº 7](https://github.com/Blangi-Aladdin/EcoBuilding-MARL/pull/7), encore ouverte, contient les corrections d’intégration des lots 1 à 4 vérifiées par **140 tests unitaires**.
+La [PR nº 7](https://github.com/Blangi-Aladdin/EcoBuilding-MARL/pull/7) a été intégrée à `main` (merge `361a71c`).
 
 ### Références historiques des lots 1 et 2
 
@@ -305,8 +305,8 @@ aux deux parcours. [Modèle et météo](models/README.md)
 - [Tests logiciels, intégration physique et qualification](docs/sinergym-validation.md)
 
 Le MDP est qualifié avec **106 tests unitaires** et cinq épisodes physiques,
-dont un rejeu hivernal exact. Le RBC saisonnier (lot 3, 9 tests) et les agents
-PPO/SAC (lot 4, 14 tests) s’y ajoutent. La suite unitaire de `main` compte **129 tests**.
+dont un rejeu hivernal exact. La suite complète inclut aussi le RBC, les agents PPO/SAC et le tableau de bord.
+Sur la base `c29d6e8`, 160 tests unitaires ont réussi hors Docker avec le double Streamlit.
 RBC et agents sont comparés sur les mêmes manifestes.
 
 - [Contrat MDP, espace d’observation et récompense](docs/mdp.md)
