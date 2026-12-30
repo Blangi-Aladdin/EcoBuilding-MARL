@@ -6,7 +6,7 @@ Ces consignes s’adressent aux développeurs et aux agents IA capables de lire 
 
 EcoBuilding-MARL étudie le compromis entre consommation électrique, confort thermique et qualité de l’air dans un bureau monozone. Le lot 1 livre le modèle EnergyPlus pilotable et son parcours de validation directe. Le lot 2 livre l’intégration Sinergym et l’environnement Gymnasium du MDP. Ces deux lots sont qualifiés en simulation.
 
-Les lots suivants portent sur le contrôle à règles (lot 3), PPO (lot 4), le prototype multi-agent (lot 5) et la comparaison des stratégies (lot 6). Les décisions de conception de ces lots relèvent de leurs équipes. [Rapport de transmission](docs/handover/handover.md)
+La branche `main` intègre le [RBC saisonnier](docs/rbc.md) du lot 3 et les [agents PPO et SAC](docs/rl.md) du lot 4. Le tableau de bord Streamlit permet de comparer les résultats. Le prototype multi-agent (lot 5) et la comparaison finale (lot 6) restent à réaliser. Le [rapport de transmission](docs/handover/handover.md) décrit les lots 1 et 2.
 
 ## B. Parcours de découverte
 
@@ -47,7 +47,7 @@ Les tests d’intégration lancent de vraies simulations. Le guide donne les com
 
 ## G. Gestion Git et collaboration
 
-- Vérifier la branche, le statut et le périmètre du diff. Préserver les travaux existants et utiliser une branche adaptée au changement. La branche de transmission des lots 1 et 2 est `feature/lot1-lot2-building-environment`.
+- Vérifier la branche, le statut et le périmètre du diff. Préserver les travaux existants et utiliser une branche adaptée au changement. Partir de `main` pour les travaux courants. La branche historique des lots 1 et 2 était `feature/lot1-lot2-building-environment`.
 - Préparer des commits cohérents et traçables. Indexer les chemins concernés et vérifier le diff de l’index, notamment avec `git diff --cached --check`.
 - Les agents IA ne doivent pas effectuer de commit, de push ou de création de Pull Request sans autorisation explicite du développeur responsable de l’intervention. Cette règle s’applique aux agents IA et ne restreint pas les opérations réalisées directement par les développeurs.
 - Obtenir l’autorisation avant un merge, une suppression de branche ou un force push. Exclure des publications les secrets, les fichiers temporaires, l’EPW et les résultats bruts de simulation.

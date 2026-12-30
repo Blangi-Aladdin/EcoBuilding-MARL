@@ -26,15 +26,18 @@ Les 365 jours participent à au moins une fenêtre, dont certains uniquement pen
 
 Le tirage train parcourt les seeds d’occupation 0 à 199 dans l’ordre. `random.Random(380803)` choisit un départ parmi les dates triées pour chaque seed, avec remise. La validation associe les seeds 10000 à 10005 aux six dates fixes du JSON, dans l’ordre. Le test associe les seeds 20000 à 20009 de la même manière à dix dates fixes. Les manifestes d’évaluation n’utilisent aucun tirage.
 
-Depuis la racine, dans l’environnement Python du projet avec `src` sur `PYTHONPATH`, créer les fichiers dans un dossier de sortie existant.
+Depuis la racine, dans l’environnement Python du projet avec `src` sur `PYTHONPATH`, utiliser le dossier monté par `eb`. Pour exporter directement depuis Bash, suivre la [section 7 du guide](handover/quickstart.md#7-piloter-le-mdp-et-préparer-les-scénarios-pour-les-agents).
 
 ```python
 from pathlib import Path
+from tempfile import mkdtemp
 from ecobuilding.episodes import EpisodePlan
 
 plan = EpisodePlan.load()
-output = Path("simulation-outputs/office-mdp")
-output.mkdir(parents=True, exist_ok=True)
+root = Path("simulation-outputs/sinergym-runs")
+root.mkdir(parents=True, exist_ok=True)
+output = Path(mkdtemp(prefix="manifests-", dir=root))
+print(output)
 for split in ("train", "validation", "test"):
     plan.write_manifest(split, output / f"{split}.json")
 ```

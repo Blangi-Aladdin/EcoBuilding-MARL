@@ -28,7 +28,7 @@ d’exécution. Les résultats sont écrits dans un montage séparé.
 work="$(mktemp -d)"
 results="$(mktemp -d)"
 mkdir -p "$work/models/weather"
-cp -r src configs tests scripts docker "$work/"
+cp -r src apps configs tests scripts docker "$work/"
 cp Dockerfile requirements* .dockerignore "$work/"
 cp models/office_1zone.epJSON "$work/models/"
 cp models/weather/FRA_BF_Belfort.Fontaine.072960_TMYx.2011-2025.epw "$work/models/weather/"

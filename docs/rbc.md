@@ -89,16 +89,16 @@ Le lanceur [scripts/run_rbc_evaluation.py](../scripts/run_rbc_evaluation.py)
 utilise le plan d’épisodes existant et charge les manifestes reproductibles.
 Il conserve le même manifeste pour tous les contrôleurs comparés.
 
-Depuis le terminal Docker préparé par le guide :
+Dans le terminal Bash de l’hôte, après avoir défini [`eb`](handover/quickstart.md#5-vérifier-puis-lancer-la-simulation), créez un dossier parent. Le lanceur crée lui-même le sous-dossier `initial`.
 
 ```bash
 run=$(mktemp -d "$repo/simulation-outputs/sinergym-runs/rbc-validation-XXXXXX")
-out="/project/simulation-outputs/sinergym-runs/${run##*/}"
+rbc_dir="/project/simulation-outputs/sinergym-runs/${run##*/}"
 
 eb python scripts/run_rbc_evaluation.py \
   --split validation \
   --config configs/rbc/office_default.json \
-  --output "$out"
+  --output "$rbc_dir/initial"
 ```
 
 Les sorties sont créées dans un dossier nouveau contenant :
@@ -112,6 +112,18 @@ Les sorties sont créées dans un dossier nouveau contenant :
 
 La sortie actuelle doit être créée avec `--output`. Les sorties de la campagne
 restent hors Git sous `simulation-outputs/`.
+
+## Rejeu RBC
+
+Dans le même terminal, conservez `rbc_dir` et exécutez la [section 7 du guide](handover/quickstart.md#7-piloter-le-mdp-et-préparer-les-scénarios-pour-les-agents) pour définir `manifests` et exporter les scénarios. Le rejeu utilise une nouvelle destination. Comparez les fichiers `episodes.json` et `summary.json` des deux dossiers.
+
+```bash
+eb python scripts/run_rbc_evaluation.py \
+  --split validation \
+  --manifest "$manifests/validation.json" \
+  --config configs/rbc/office_default.json \
+  --output "$rbc_dir/replay"
+```
 
 ## Local Streamlit dashboard
 
@@ -146,16 +158,6 @@ streamlit run apps/streamlit/app.py --server.address 0.0.0.0 --server.port 8501
 Then open `http://localhost:8501` in a browser. The results directory can be
 changed in the interface. Simulation outputs and the weather file remain
 local and outside Git.
-
-Pour rejouer une liste exportée :
-
-```bash
-eb python scripts/run_rbc_evaluation.py \
-  --split validation \
-  --manifest /project/simulation-outputs/validation.json \
-  --config configs/rbc/office_default.json \
-  --output "$out"
-```
 
 ## Protocole de comparaison
 

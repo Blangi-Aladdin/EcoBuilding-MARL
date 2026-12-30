@@ -4,7 +4,7 @@
 
 Utilisez l’image Docker locale `ecobuilding-marl:dev` sur Linux x86-64 ou depuis le terminal Ubuntu WSL. La vérification 37.2.7.4 a utilisé l’image `sha256:a0fde6ada0a82bd08636a09ea87dea24387b6e32da93f11b8d5968b3ca510bf4`, `linux/amd64`. Python 3.12.3, EnergyPlus 25.1.0-1c11a3d85f (API 0.2), Sinergym 3.12.2, Gymnasium 1.2.3, Stable-Baselines3 2.7.1, NumPy 2.5.5 et PyTorch 2.9.1+cpu sont les versions qualifiées.
 
-Ces recettes réutilisent une image existante sans téléchargement. Le Dockerfile, le snapshot APT et les locks pinent les entrées de build. Une reconstruction depuis un clone est un parcours indépendant et son identité binaire avec l’image locale reste à vérifier. [Installation et build](../README.md#cloner-construire-et-ouvrir-le-projet)
+Ces recettes réutilisent une image existante sans téléchargement. Le Dockerfile, le snapshot APT et les locks pinent les entrées de build. Une reconstruction depuis un clone est un parcours indépendant et son identité binaire avec l’image locale reste à vérifier. [Installation et build](../README.md#clone-build-and-open-the-project)
 
 Placez l’EPW extrait de l’archive Belfort–Fontaine TMYx 2011–2025 sous `models/weather/`. Comparez son empreinte avant toute qualification. L’EPW est une entrée locale hors des fichiers à versionner. [Archive météo et emplacement](../models/README.md#météo)
 
@@ -21,13 +21,13 @@ Depuis la racine du checkout sous Linux ou WSL, utilisez cette fonction Bash dan
 repo=$(git rev-parse --show-toplevel)
 mkdir -p "$repo/simulation-outputs/sinergym-runs"
 eb() {
-  docker run --rm --pull never --network none --read-only --tmpfs /tmp \
+  docker run --rm -i --pull never --network none --read-only --tmpfs /tmp \
     --user "$(id -u):$(id -g)" \
     -e PYTHONDONTWRITEBYTECODE=1 -e MPLCONFIGDIR=/tmp \
     -e PYTHONPATH=/project/src:/usr/local/EnergyPlus-25-1-0 \
     -v "$repo/src:/project/src:ro" -v "$repo/models:/project/models:ro" \
     -v "$repo/scripts:/project/scripts:ro" -v "$repo/tests:/project/tests:ro" \
-    -v "$repo/configs:/project/configs:ro" \
+    -v "$repo/configs:/project/configs:ro" -v "$repo/apps:/project/apps:ro" \
     -v "$repo/simulation-outputs/sinergym-runs:/project/simulation-outputs/sinergym-runs" \
     -w /project ecobuilding-marl:dev "$@"
 }
@@ -95,7 +95,7 @@ finally:
 
 Les scénarios fixes sont disponibles via `plan.scenarios("validation")` et
 `plan.scenarios("test")`. Pour les comparaisons entre agents, charger le même
-fichier via `plan.load_manifest("validation.json")`.
+fichier via `plan.load_manifest(output / "validation.json")`, où `output` désigne le [dossier des manifestes](mdp-episodes.md) sous `simulation-outputs/sinergym-runs/`.
 
 ```bash
 eb python -m unittest discover -s tests/unit -v

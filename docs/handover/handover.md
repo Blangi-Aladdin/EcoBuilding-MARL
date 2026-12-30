@@ -1,11 +1,13 @@
 # Rapport de transmission — Lots 1 et 2
 
+> **Archives historiques hors Git.** Les chemins sous `simulation-outputs/` cités comme preuves sont relatifs à la racine du dépôt. Demandez les archives au groupe pour consulter les résultats d’origine. Un nouveau calcul produit une campagne distincte.
+
 **Projet** — EcoBuilding-MARL\
 **Référence technique** — [branche des lots 1 et 2](https://github.com/Blangi-Aladdin/EcoBuilding-MARL/tree/feature/lot1-lot2-building-environment), commit `cec22b6a076da718d05f7b2bc1559c3feae9bcd0`.
 
 Lors de la vérification 2.4, le commit documentaire publié était `fe9dbc894bcf7e0cfff85c3303f480a200fd9e06`.
 
-Le commit technique contient le modèle EnergyPlus, l’adaptateur Sinergym et le MDP qualifié. Les résultats chiffrés ci-dessous décrivent leur qualification logicielle et physique en simulation. Les performances des futures stratégies restent à établir. Les liens marqués **archive locale** pointent vers des preuves hors Git.
+Le commit technique contient le modèle EnergyPlus, l’adaptateur Sinergym et le MDP qualifié. Les résultats chiffrés ci-dessous décrivent leur qualification logicielle et physique en simulation. Ces qualifications ne mesurent pas les performances des stratégies de contrôle.
 
 ## 1. Contexte et objectifs
 
@@ -41,10 +43,10 @@ La configuration RL définit sept jours de préparation, sept jours contrôlés,
 
 | Périmètre | Résultat obtenu | Preuve |
 |---|---|---|
-| EnergyPlus direct, 36.7 | 39 tests unitaires métier et un test d’intégration. Le rejeu final couvre **19 scénarios**, **3 648 pas de zone** et **23 683 sous-pas HVAC**. | [Rapport 36.7, archive locale](../../simulation-outputs/lot1-global-validation/README.md) |
-| Sinergym, 37.2.7.5 | **9 tests d’intégration physique réussis**, **59 exécutions à code 0** et **59 états détruits**. Quatre arrêts étaient volontaires. Équivalence exacte pour **14 cas compatibles**, soit **3 072 transitions**, **23 033 sous-pas** et **25 461 lectures DX**. Les 14 paires epJSON et CSV sont identiques octet pour octet. | [Qualification finale, archive locale](../../simulation-outputs/lot2-sinergym-prototype/results/37.2.7.5-final-qualification/qualification-simplifiee/README.md) |
+| EnergyPlus direct, 36.7 | 39 tests unitaires métier et un test d’intégration. Le rejeu final couvre **19 scénarios**, **3 648 pas de zone** et **23 683 sous-pas HVAC**. | Rapport 36.7, archive locale (`simulation-outputs/lot1-global-validation/README.md`) |
+| Sinergym, 37.2.7.5 | **9 tests d’intégration physique réussis**, **59 exécutions à code 0** et **59 états détruits**. Quatre arrêts étaient volontaires. Équivalence exacte pour **14 cas compatibles**, soit **3 072 transitions**, **23 033 sous-pas** et **25 461 lectures DX**. Les 14 paires epJSON et CSV sont identiques octet pour octet. | Qualification finale, archive locale (`simulation-outputs/lot2-sinergym-prototype/results/37.2.7.5-final-qualification/qualification-simplifiee/README.md`) |
 | MDP logiciel, 38.8.4 | **106/106 tests unitaires** réussis. Checkers Gymnasium et Stable-Baselines3 réussis sur le MDP. | [Qualification MDP](../mdp-validation.md) |
-| MDP physique, 38.8.5 | Quatre épisodes saisonniers Train et un rejeu hivernal, **3 360 transitions**, **3 365 observations**, 27 actions couvertes par épisode, aucune erreur ou alerte EnergyPlus. Écart électrique maximal **4,66 × 10⁻¹⁰ J** et écart maximal sur la récompense **8,88 × 10⁻¹⁶**. Rejeu hivernal exact sur les traces comparées. | [Synthèse et graphiques dans Git](../mdp-validation.md) · [Traces brutes, archive locale](../../simulation-outputs/38.8.5-mdp/qualification-ekVjnJ/) |
+| MDP physique, 38.8.5 | Quatre épisodes saisonniers Train et un rejeu hivernal, **3 360 transitions**, **3 365 observations**, 27 actions couvertes par épisode, aucune erreur ou alerte EnergyPlus. Écart électrique maximal **4,66 × 10⁻¹⁰ J** et écart maximal sur la récompense **8,88 × 10⁻¹⁶**. Rejeu hivernal exact sur les traces comparées. | [Synthèse et graphiques dans Git](../mdp-validation.md) · Traces brutes, archive locale (`simulation-outputs/38.8.5-mdp/qualification-ekVjnJ/`) |
 
 Les campagnes vérifient une simulation, un protocole d’intégration et un calcul de récompense. La 38.8.5 utilise une séquence pseudo-aléatoire de qualification. Les résultats ne sont pas des scores RBC, PPO ou MARL, ni des mesures sur un bâtiment réel.
 
