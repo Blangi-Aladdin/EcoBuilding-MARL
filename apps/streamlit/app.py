@@ -2,8 +2,10 @@
 
 import csv
 from hashlib import sha256
+from html import escape
 import io
 import json
+import re
 from math import isfinite, sqrt
 from pathlib import Path
 
@@ -469,6 +471,50 @@ def build_trace_series(traces_by_run, day_range=None):
     }
 
 
+def is_sac(name):
+    return bool(re.match(r"^sac(?:$|[^a-z0-9]|check)", str(name).strip(), re.I))
+
+
+def _visible_metadata(value, excluded):
+    # Run IDs occur both as list entries and as keys in per-run settings.
+    def hidden(item):
+        return isinstance(item, str) and (item in excluded or is_sac(item))
+
+    if isinstance(value, dict):
+        return {key: _visible_metadata(item, excluded) for key, item in value.items()
+                if not hidden(key) and not hidden(item)}
+    if isinstance(value, list):
+        return [_visible_metadata(item, excluded) for item in value if not hidden(item)]
+    return value
+
+
+def visible_comparisons(comparisons):
+    """Exclude SAC after scenario validation, before caching data for any view."""
+    visible = []
+    for campaign in comparisons:
+        rows = [row for row in campaign["rows"] if not is_sac(row["controller"])]
+        if not rows:
+            continue
+        excluded = {
+            row[key] for row in campaign["rows"] if is_sac(row["controller"])
+            for key in ("controller", "run")
+        }
+        stats = [
+            row for row in campaign["stats"]
+            if not any(is_sac(row.get(key)) or row.get(key) in excluded
+                       for key in ("controller", "reference"))
+        ]
+        name = campaign["name"]
+        if is_sac(name):
+            name = re.sub(r"^sac(?:check)?", "campaign", name, flags=re.I)
+        visible.append({
+            **campaign, "name": name, "rows": rows, "stats": stats,
+            "summary": [row for row in campaign["summary"] if not is_sac(row["controller"])],
+            "meta": _visible_metadata(campaign["meta"], excluded),
+        })
+    return visible
+
+
 @st.cache_data(ttl=30)
 def load_comparisons(results_dir):
     comparisons = []
@@ -572,7 +618,7 @@ def load_comparisons(results_dir):
             "meta": meta,
             "stats": stats,
         })
-    return comparisons, errors
+    return visible_comparisons(comparisons), errors
 
 
 @st.cache_data(ttl=30)
@@ -690,7 +736,7 @@ def _render_rbc_pair_comparison(run, runs):
                 }
                 for param, values in diff["config_diff"].items()
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
@@ -745,7 +791,7 @@ def _render_rbc_pair_comparison(run, runs):
         }
         for row in diff["metrics"]
     ]
-    st.dataframe(table_rows, use_container_width=True, hide_index=True)
+    st.dataframe(table_rows, width="stretch", hide_index=True)
     st.download_button(
         "Download RBC comparison CSV",
         data=_to_csv(table_rows).encode("utf-8"),
@@ -754,39 +800,41 @@ def _render_rbc_pair_comparison(run, runs):
     )
 
     if diff["episodes"]:
-        st.subheader("Reward by episode (baseline vs. candidate)")
+        st.subheader("Cumulative reward (unitless) by episode (baseline vs. candidate)")
         st.bar_chart(
             {
                 "Episode": [ep["episode"] for ep in diff["episodes"]],
                 baseline_run["name"]: [ep["baseline_reward"] for ep in diff["episodes"]],
                 run["name"]: [ep["candidate_reward"] for ep in diff["episodes"]],
             },
-            x="Episode",
+            x="Episode", stack=False, color=[TEAL, BLUE],
         )
-        st.subheader("Energy by episode (baseline vs. candidate)")
+        st.subheader("Total energy by episode in kWh (baseline vs. candidate)")
         st.bar_chart(
             {
                 "Episode": [ep["episode"] for ep in diff["episodes"]],
                 baseline_run["name"]: [ep["baseline_energy_kwh"] for ep in diff["episodes"]],
                 run["name"]: [ep["candidate_energy_kwh"] for ep in diff["episodes"]],
             },
-            x="Episode",
+            x="Episode", stack=False, color=[TEAL, BLUE],
         )
         st.subheader("Per-episode differences")
-        st.dataframe(diff["episodes"], use_container_width=True, hide_index=True)
+        st.dataframe(diff["episodes"], width="stretch", hide_index=True)
 
 
 def render_rbc(run, runs=None):
     summary = run["summary"]
     episodes = run["episodes"]
 
-    st.subheader(run["name"])
-    st.caption(f"Source: {run['path']}")
+    st.title("Rule-based control")
+    st.caption(f"Campaign totals · {summary.get('split', 'Unknown split')} · {run['name']}")
+    with st.expander("Source directory"):
+        st.code(str(run["path"]))
 
     transitions = summary["transitions"]
     temperature_violations = summary["temperature_violation_steps"]
     temperature_rate = temperature_violations / transitions if transitions else 0.0
-    metric_columns = st.columns(6)
+    metric_columns = st.columns(3) + st.columns(3)
     metric_columns[0].metric("Episodes", int(summary["episodes"]))
     metric_columns[1].metric("Transitions", int(transitions))
     metric_columns[2].metric("Total energy", f"{summary['energy_kwh']:,.2f} kWh")
@@ -808,7 +856,8 @@ def render_rbc(run, runs=None):
     severity_deg_h = severity_c_sum * STEP_HOURS if severity_c_sum is not None else None
     action_changes = summary.get("action_changes")
 
-    violation_columns = st.columns(6)
+    with st.expander("Violation counts, severity and HVAC activity"):
+        violation_columns = st.columns(3) + st.columns(3)
     violation_columns[0].metric(
         "Temperature violations", int(summary["temperature_violation_steps"])
     )
@@ -838,23 +887,24 @@ def render_rbc(run, runs=None):
     )
 
     with overview_tab:
-        st.subheader("Energy by episode")
+        st.subheader("Total energy by episode")
         st.bar_chart({
             "Episode": [
                 f"{index + 1} — {episode['control_start']}"
                 for index, episode in enumerate(episodes)
             ],
             "Energy (kWh)": [episode["energy_kwh"] for episode in episodes],
-        }, x="Episode", y="Energy (kWh)")
+        }, x="Episode", y="Energy (kWh)", color=TEAL)
 
-        st.subheader("Energy by category")
+        st.subheader("Total energy by equipment")
         energy_columns = ("heating_kwh", "cooling_dx_kwh", "ventilation_kwh")
         st.bar_chart({
-            "Category": ["Heating", "DX cooling", "Ventilation"],
+            "Equipment": ["Heating", "DX cooling", "Ventilation"],
             "Energy (kWh)": [summary[key] for key in energy_columns],
-        }, x="Category", y="Energy (kWh)")
+            "Color": HVAC,
+        }, x="Equipment", y="Energy (kWh)", color="Color")
 
-        st.subheader("Comfort violations")
+        st.subheader("Total comfort violations")
         st.bar_chart({
             "Category": ["Temperature", "CO2", "Humidity"],
             "Steps": [
@@ -864,14 +914,14 @@ def render_rbc(run, runs=None):
             ],
         }, x="Category", y="Steps")
 
-        st.subheader("Reward by episode")
+        st.subheader("Cumulative reward (unitless) by episode")
         st.bar_chart({
             "Episode": [
                 f"{index + 1} — {episode['control_start']}"
                 for index, episode in enumerate(episodes)
             ],
             "Reward": [episode["reward"] for episode in episodes],
-        }, x="Episode", y="Reward")
+        }, x="Episode", y="Reward", color=BLUE)
 
         st.subheader("Thermal violations by episode")
         violation_data = {
@@ -890,7 +940,7 @@ def render_rbc(run, runs=None):
             violation_data["Occupied violations"] = [
                 episode["occupied_temperature_violation_steps"] for episode in episodes
             ]
-        st.bar_chart(violation_data, x="Episode")
+        st.bar_chart(violation_data, x="Episode", stack=False, y_label="Steps")
 
         if all(episode.get("action_changes") is not None for episode in episodes):
             st.subheader("Action changes by episode")
@@ -906,7 +956,7 @@ def render_rbc(run, runs=None):
         _render_rbc_pair_comparison(run, runs or [run])
 
     with episodes_tab:
-        st.dataframe(episodes, use_container_width=True, hide_index=True)
+        st.dataframe(episodes, width="stretch", hide_index=True)
         st.download_button(
             "Download episode data",
             data=json.dumps(episodes, indent=2).encode("utf-8"),
@@ -953,15 +1003,25 @@ def _render_comparison_traces(comparison):
     if not traces:
         st.info(
             "No weekly trace CSV files were found for this scenario "
-            f"(expected under {comparison['path'] / 'traces'})."
+            "in the campaign traces directory."
         )
         return
+
+    styles = controller_styles(comparison["summary"])
+    labels = {}
+    colors = {}
+    for row in rows:
+        name = row["run"]
+        label, colors[name] = styles[row["controller"]]
+        if name not in labels:
+            labels[name] = f"{label} · run {len(labels) + 1}"
 
     available_runs = list(traces.keys())
     selected_runs = st.multiselect(
         "Runs to plot",
         available_runs,
         default=available_runs,
+        format_func=labels.get,
         key=f"trace-runs-{comparison['name']}-{selected_scenario}",
     )
     if not selected_runs:
@@ -989,130 +1049,203 @@ def _render_comparison_traces(comparison):
         return
 
     st.subheader("Indoor temperature vs. comfort bounds and outdoor temperature (°C)")
-    st.line_chart(series["temperature"], x="Hour")
+    temperature = series["temperature"]
+    for name in selected_runs:
+        temperature[labels[name]] = temperature.pop(f"{name} (°C)")
+    st.line_chart(temperature, x="Hour", y=list(temperature)[1:],
+                  color=["#A59A72", "#CB8535", "#8796AA", *[colors[n] for n in selected_runs]])
 
     st.subheader("Indoor CO2 concentration (ppm)")
-    st.line_chart(series["co2"], x="Hour")
+    co2 = series["co2"]
+    for name in selected_runs:
+        co2[labels[name]] = co2.pop(f"{name} (ppm)")
+    st.line_chart(co2, x="Hour", y=list(co2)[1:], color=[colors[n] for n in selected_runs])
 
     action_run = st.selectbox(
         "Run for HVAC command & occupancy profile",
         selected_runs,
+        format_func=labels.get,
         key=f"trace-action-run-{comparison['name']}-{selected_scenario}",
     )
-    st.subheader(f"HVAC levels and occupancy — {action_run}")
-    st.line_chart(series["actions_by_run"][action_run], x="Hour")
+    st.subheader(f"HVAC levels and occupancy — {labels[action_run]}")
+    actions = series["actions_by_run"][action_run]
+    st.line_chart(actions, x="Hour", y=list(actions)[1:], color=[*HVAC, PURPLE])
+
+
+METRIC_LABELS = dict(zip(COMPARISON_METRICS, (
+    "Reward (unitless)", "Energy (kWh)", "Heating (kWh)", "DX cooling (kWh)",
+    "Ventilation (kWh)", "Occupied thermal violations (%)", "Occupied severity (°C·h)",
+    "Thermal violations (steps)", "CO₂ violations (steps)", "Humidity violations (steps)",
+    "Action changes (levels)", "Switches (count)", "Peak power (kW)",
+), strict=True))
+TEAL, BLUE, PURPLE = "#087F78", "#315BCC", "#8444AE"
+HVAC = ["#D05B29", "#2870C8", TEAL]
+
+
+def controller_styles(summary):
+    styles = {}
+    counts = {}
+    palettes = {"RBC": [TEAL], "PPO": [BLUE, "#5689DE"]}
+    for row in summary:
+        name = row["controller"]
+        family = name.split("_")[0].upper()
+        counts[family] = index = counts.get(family, 0) + 1
+        colors = palettes.get(family, ["#66778B"])
+        label = family if index == 1 else f"{family} {index}"
+        styles[name] = (label, colors[(index - 1) % len(colors)])
+    return styles
+
+
+def campaign_label(name):
+    return re.sub(r"-[a-f0-9]{7}(?=-|$)", "", name).replace("-", " ").capitalize().replace("Rbc ", "RBC ")
+
+
+def performance_overview(summary, styles):
+    baseline = next((row for row in summary if row["controller"].lower() == "rbc"), None)
+    metrics = ("energy_kwh", "occupied_violation_pct", "co2_violation_steps", "reward")
+    if baseline:
+        st.caption("Changes show controller minus RBC. Thermal rate changes use percentage points (pp).")
+    for row in summary:
+        label, color = styles[row["controller"]]
+        st.html(f'<div style="border-left:5px solid {color};padding-left:10px">'
+                f'<strong>{escape(label)}</strong> &nbsp; · &nbsp; Runs {row["runs"]} &nbsp; · &nbsp; Episodes {row["episodes"]}</div>')
+        for col, key in zip(st.columns(4), metrics):
+            delta = None
+            if baseline and row is not baseline:
+                suffix = " pp" if key == "occupied_violation_pct" else ""
+                delta = f"{row[key] - baseline[key]:+,.2f}{suffix}"
+            col.metric(METRIC_LABELS[key], f"{row[key]:,.2f}", delta,
+                       delta_color="normal" if key == "reward" else "inverse")
+
+
+def comparison_chart(rows, styles, metric, vertical=None):
+    labels, colors = zip(*styles.values())
+    data = [{"Controller": styles[row["controller"]][0], **row} for row in rows]
+
+    def axis(key):
+        return {"field": key, "type": "quantitative", "title": METRIC_LABELS[key],
+                "scale": {"zero": True}}
+
+    st.vega_lite_chart(data, {
+        "height": 300 if vertical else max(185, 68 * len(rows)),
+        "mark": {"type": "point" if vertical else "bar", "filled": True,
+                 "size": 115 if vertical else 20, "tooltip": {"content": "encoding"}},
+        "encoding": {
+            "x": axis(metric),
+            "y": axis(vertical) if vertical else {
+                "field": "Controller", "type": "nominal", "sort": list(labels), "title": None},
+            "color": {"field": "Controller", "type": "nominal",
+                      "scale": {"domain": list(labels), "range": list(colors)},
+                      "legend": {"orient": "top"} if vertical else None},
+        },
+    }, width="stretch")
 
 
 def render_comparison(comparison):
-    st.subheader(comparison["name"])
-    st.caption(f"Source: {comparison['path']}")
-    meta = comparison["meta"]
-    if meta:
-        st.caption(
-            f"{meta.get('split', 'unknown')} / {meta.get('season', 'unknown')} "
-            f"/ {len(meta.get('scenarios', []))} scenarios"
-        )
-
     summary = comparison["summary"]
-    metric = st.selectbox(
-        "Metric",
-        COMPARISON_METRICS,
-        index=COMPARISON_METRICS.index("reward"),
-        key=f"metric-{comparison['name']}",
+    rows = comparison["rows"]
+    styles = controller_styles(summary)
+    meta = comparison["meta"] or {}
+    period = "week" if all(row["transitions"] == 672 for row in rows) else "episode"
+    st.title(campaign_label(comparison["name"]))
+    st.caption(
+        f"{meta.get('split', 'Unknown split')} · {meta.get('season', 'Unknown season')} · "
+        f"{len({_scenario_key(row) for row in rows})} aligned scenarios · Means per {period}"
     )
-    st.bar_chart(
-        {
-            "Controller": [row["controller"] for row in summary],
-            metric: [row[metric] for row in summary],
-        },
-        x="Controller",
-        y=metric,
-    )
+    if not any(row["controller"].lower() == "rbc" for row in summary):
+        st.caption("No RBC baseline is available for this campaign.")
+    with st.expander("Campaign and controller IDs"):
+        st.code(comparison["name"] if is_sac(comparison["path"].name)
+                else str(comparison["path"]))
+        for name, (label, _) in styles.items():
+            st.text(f"{label}  —  {name}")
 
-    (
-        overview_tab,
-        pareto_tab,
-        traces_tab,
-        episodes_tab,
-        stats_tab,
-        config_tab,
-    ) = st.tabs([
-        "Controller summary",
-        "Pareto trade-off",
-        "Weekly traces",
-        "Episode details",
-        "Paired statistics",
-        "Configuration",
+    overview, compare, traces, details = st.tabs([
+        "Overview", "Controller Comparison", "Weekly Simulation", "Detailed Results",
     ])
-    with overview_tab:
-        st.caption("Mean and sample standard deviation (std) across evaluated episodes per controller.")
-        st.dataframe(summary, use_container_width=True, hide_index=True)
-        st.download_button(
-            "Download controller summary CSV",
-            data=_to_csv(summary).encode("utf-8"),
-            file_name=f"{comparison['name']}-summary.csv",
-            mime="text/csv",
-        )
-    with pareto_tab:
+    with overview:
+        performance_overview(summary, styles)
+    with compare:
+        selected = st.multiselect("Controllers", list(styles), default=list(styles),
+                                  format_func=lambda name: styles[name][0])
+        metric = st.selectbox("Mean per " + period, COMPARISON_METRICS,
+                              format_func=METRIC_LABELS.get)
+        if selected:
+            comparison_chart([row for row in summary if row["controller"] in selected],
+                             styles, metric)
+        else:
+            st.info("Select a controller to display results.")
+        st.subheader("Trade-off by run")
         axis_cols = st.columns(2)
-        x_metric = axis_cols[0].selectbox(
-            "X axis",
-            PARETO_X_METRICS,
-            index=0,
-            key=f"pareto-x-{comparison['name']}",
-        )
-        y_metric = axis_cols[1].selectbox(
-            "Y axis",
-            PARETO_Y_METRICS,
-            index=0,
-            key=f"pareto-y-{comparison['name']}",
-        )
-        points = pareto_points(comparison["rows"], x_metric=x_metric, y_metric=y_metric)
-        st.caption(
-            "Each point is the mean across aligned scenarios for one run/seed "
-            "(lower is better for energy and comfort violations; higher is better for reward)."
-        )
-        st.scatter_chart(
-            {
-                x_metric: [point[x_metric] for point in points],
-                y_metric: [point[y_metric] for point in points],
-                "controller": [point["controller"] for point in points],
-            },
-            x=x_metric,
-            y=y_metric,
-            color="controller",
-        )
-        st.dataframe(points, use_container_width=True, hide_index=True)
-    with traces_tab:
+        x_metric = axis_cols[0].selectbox("X axis", PARETO_X_METRICS, format_func=METRIC_LABELS.get)
+        y_metric = axis_cols[1].selectbox("Y axis", PARETO_Y_METRICS, format_func=METRIC_LABELS.get)
+        points = [point for point in pareto_points(rows, x_metric, y_metric)
+                  if point["controller"] in selected]
+        st.caption("Each point represents one run averaged over aligned scenarios. "
+                   "Lower energy and fewer violations are preferable. Higher reward is better.")
+        if points:
+            comparison_chart(points, styles, x_metric, y_metric)
+            st.dataframe(points, width="stretch", hide_index=True)
+    with traces:
         _render_comparison_traces(comparison)
-    with episodes_tab:
-        st.dataframe(comparison["rows"], use_container_width=True, hide_index=True)
-        st.download_button(
-            "Download episode details CSV",
-            data=_to_csv(comparison["rows"]).encode("utf-8"),
-            file_name=f"{comparison['name']}-episodes.csv",
-            mime="text/csv",
-        )
-    with stats_tab:
-        if comparison["stats"]:
-            st.dataframe(comparison["stats"], use_container_width=True, hide_index=True)
+    with details:
+        overview_tab, episodes_tab, stats_tab, config_tab = st.tabs([
+            "Controller summary", "Episode details", "Paired statistics", "Configuration",
+        ])
+        with overview_tab:
+            st.caption("Mean and sample standard deviation (std) across evaluated episodes per controller.")
+            st.dataframe(summary, width="stretch", hide_index=True)
             st.download_button(
-                "Download paired statistics CSV",
-                data=_to_csv(comparison["stats"]).encode("utf-8"),
-                file_name=f"{comparison['name']}-stats.csv",
+                "Download controller summary CSV",
+                data=_to_csv(summary).encode("utf-8"),
+                file_name=f"{comparison['name']}-summary.csv",
                 mime="text/csv",
             )
-        else:
-            st.info("No paired statistics are available for this comparison.")
-    with config_tab:
-        st.json(meta)
+        with episodes_tab:
+            st.dataframe(comparison["rows"], width="stretch", hide_index=True)
+            st.download_button(
+                "Download episode details CSV",
+                data=_to_csv(comparison["rows"]).encode("utf-8"),
+                file_name=f"{comparison['name']}-episodes.csv",
+                mime="text/csv",
+            )
+        with stats_tab:
+            if comparison["stats"]:
+                st.dataframe(comparison["stats"], width="stretch", hide_index=True)
+                st.download_button(
+                    "Download paired statistics CSV",
+                    data=_to_csv(comparison["stats"]).encode("utf-8"),
+                    file_name=f"{comparison['name']}-stats.csv",
+                    mime="text/csv",
+                )
+            else:
+                st.info("No paired statistics are available for this comparison.")
+        with config_tab:
+            st.json(meta)
 
 
 def main():
-    st.set_page_config(page_title="EcoBuilding — RBC / RL", layout="wide")
-    st.title("EcoBuilding controller dashboard")
-    st.caption("Read-only view of completed evaluations. No simulations are launched.")
-
+    st.set_page_config(page_title="EcoBuilding — RBC / PPO", layout="wide")
+    st.html("""
+    <style>
+    .stMainBlockContainer {padding-top: 4rem; max-width: 1540px}
+    [data-testid="stMetric"] {
+        border: 1px solid #879bb64d; border-top: 4px solid #087f78;
+        background: #539fa00a; border-radius: 12px; padding: 14px 18px;
+        font-variant-numeric: tabular-nums;
+    }
+    [data-testid="stMetricValue"] {font-size: clamp(1.35rem, 2vw, 2rem)}
+    [data-testid="stMetricValue"] > div {white-space: normal; overflow-wrap: anywhere}
+    [data-testid="stTabs"] button p {font-weight: 600; font-size: 1rem}
+    [role="tab"][aria-selected="true"] {color: #108d84}
+    [data-baseweb="tab-highlight"], [data-baseweb="tag"] {background: #087f78}
+    [data-testid="stSidebar"] h2 {color: #108d84}
+    </style>
+    """)
+    st.sidebar.header("EcoBuilding")
+    st.sidebar.caption("BUILDING CONTROL  /  AI50")
+    view = st.sidebar.radio("Workspace", ["RBC evaluations", "Controller comparisons"])
+    st.sidebar.divider()
     results_dir_text = st.sidebar.text_input(
         "Results directory",
         value=str(DEFAULT_RESULTS_DIR),
@@ -1129,8 +1262,11 @@ def main():
 
     runs, errors = load_runs(results_dir)
     comparisons, comparison_errors = load_comparisons(results_dir)
-    for error in [*errors, *comparison_errors]:
-        st.warning(f"Ignored result: {error}")
+    ignored = errors + comparison_errors
+    if ignored:
+        with st.sidebar.expander(f"Ignored results ({len(ignored)})"):
+            for error in ignored:
+                st.warning(error)
 
     if not results_dir.is_dir():
         st.info("No results directory found. Run a documented evaluation from docs/rbc.md.")
@@ -1139,30 +1275,31 @@ def main():
         st.info("No RBC evaluation or controller comparison was found in this directory.")
         st.stop()
 
-    st.sidebar.caption(f"{len(runs)} RBC evaluation(s) found")
-    st.sidebar.caption(f"{len(comparisons)} comparison(s) found")
+    st.sidebar.caption(f"RBC evaluations · {len(runs)}   /   Comparisons · {len(comparisons)}")
     duplicates = identical_result_groups(runs)
     for names in duplicates:
         st.info("Identical results: " + ", ".join(names))
 
-    rbc_tab, comparison_tab = st.tabs(["RBC evaluations", "Controller comparisons"])
-    with rbc_tab:
+    if view == "RBC evaluations":
         if not runs:
             st.info("No SeasonalRBC evaluation was found in this directory.")
-        else:
-            selected_name = st.sidebar.selectbox("RBC evaluation", [run["name"] for run in runs])
-            run = next(item for item in runs if item["name"] == selected_name)
-            render_rbc(run, runs)
+            return
+        selected = st.sidebar.selectbox("RBC evaluation", runs,
+                                        format_func=lambda item: campaign_label(item["name"]))
+        render_rbc(selected, runs)
+    elif comparisons:
+        def season(item):
+            return str((item["meta"] or {}).get("season") or "Unknown")
 
-    with comparison_tab:
-        if not comparisons:
-            st.info("No controller comparison was found in this directory.")
-        else:
-            selected_name = st.sidebar.selectbox(
-                "Controller comparison", [item["name"] for item in comparisons]
-            )
-            comparison = next(item for item in comparisons if item["name"] == selected_name)
-            render_comparison(comparison)
+        seasons = sorted({season(item) for item in comparisons})
+        chosen = st.sidebar.selectbox("Season", ["Any season", *seasons])
+        options = [item for item in comparisons if chosen == "Any season" or season(item) == chosen]
+        selected = st.sidebar.selectbox("Campaign", options,
+                                        format_func=lambda item: campaign_label(item["name"]))
+        render_comparison(selected)
+    else:
+        st.info("No controller comparison was found in this directory.")
+    st.sidebar.caption("Read-only · Completed simulations")
 
 
 if __name__ == "__main__":
