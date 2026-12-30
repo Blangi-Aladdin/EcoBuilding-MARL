@@ -120,16 +120,21 @@ completed RBC evaluations and controller comparisons under
 `simulation-outputs/sinergym-runs/`. It does not launch a simulation or
 change a controller configuration.
 
-It distinguishes all-step and occupied thermal violations, shows reward and
-violations by episode, and identifies identical result sets. Older result
-directories without the occupied-temperature metric remain readable and show
-that metric as unavailable.
+It distinguishes all-step and occupied thermal violations, reports thermal
+violation severity (°C·h) and action changes, shows reward, energy, violations
+and action changes by episode, identifies identical result sets, and supports
+side-by-side comparison of two RBC runs (including configuration diffs and
+episode-level deltas). Older result directories without the occupied-temperature
+or action-change metrics remain readable and show those metrics as unavailable.
 
 The comparison tab discovers `episodes.csv` folders produced by
-`scripts/evaluate_controllers.py`, including `rl/results/<name>/`. It shows
-mean metrics per controller, episode rows, paired statistics and campaign
-metadata. Use the metric selector to switch between reward, energy, comfort,
-command changes and peak power.
+`scripts/evaluate_controllers.py`, including `rl/results/<name>/`. It enforces
+scenario alignment across compared controllers, shows mean and sample standard
+deviation (`std`) per controller, an interactive energy-vs-comfort Pareto
+scatter plot, weekly temperature/CO₂/action trajectories from `traces/*.csv`,
+episode rows, paired Wilcoxon statistics, CSV exports, and campaign metadata.
+Use the metric selector to switch between reward, energy, comfort, command
+changes and peak power.
 
 After rebuilding or reopening the Dev Container to install the updated
 dependencies, run this command from the repository root:
