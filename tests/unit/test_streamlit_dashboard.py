@@ -23,6 +23,10 @@ except ModuleNotFoundError:
     sys.modules["streamlit"] = streamlit
 
 from apps.streamlit.app import (
+    campaign_label,
+    visible_comparisons,
+    _to_csv,
+    controller_styles,
     COMPARISON_NUMERIC_FIELDS,
     build_trace_series,
     comparison_summary,
@@ -37,6 +41,44 @@ from apps.streamlit.app import (
 
 
 class StreamlitDashboardTests(unittest.TestCase):
+    def test_mixed_campaign_excludes_sac_from_views_and_exports(self):
+        names = ["ppo_a", "SAC_cont"]
+        rows = [{"controller": name, "run": name + "_s0", "reward": -i}
+                for i, name in enumerate(names)]
+        campaign = {
+            "name": "mixed", "rows": rows, "summary": rows,
+            "stats": [{"controller": "ppo_a", "reference": "SAC_cont"},
+                      {"controller": "SAC_cont", "reference": "ppo_a"}],
+            "meta": {"controllers": names, "flags": {"SAC_cont_s0": False, "ppo_a_s0": True}},
+        }
+        original = json.dumps(campaign)
+        current, = visible_comparisons([campaign])
+        self.assertEqual(current["rows"], rows[:1])
+        self.assertEqual(current["summary"], rows[:1])
+        self.assertEqual(current["stats"], [])
+        self.assertEqual(current["meta"], {"controllers": ["ppo_a"], "flags": {"ppo_a_s0": True}})
+        for key in ("summary", "rows", "stats"):
+            self.assertNotIn("SAC", _to_csv(current[key]))
+        self.assertEqual(json.dumps(campaign), original)
+        self.assertEqual(visible_comparisons([campaign]), [current])
+
+    def test_sac_only_campaign_is_excluded(self):
+        rows = [{"controller": "sac", "run": "seed_1"}]
+        campaign = {"name": "archive", "rows": rows, "summary": rows, "stats": [], "meta": {}}
+        self.assertEqual(visible_comparisons([campaign]), [])
+
+    def test_controller_labels_distinguish_variants_without_renaming_data(self):
+        names = ["rbc", "ppo_central", "ppo_anticipation"]
+        summary = [{"controller": name} for name in names]
+        styles = controller_styles(summary)
+        self.assertEqual([styles[name][0] for name in names], ["RBC", "PPO", "PPO 2"])
+        self.assertEqual(len({style[1] for style in styles.values()}), 3)
+        self.assertEqual([row["controller"] for row in summary], names)
+        self.assertNotIn("rbc", controller_styles(summary[1:]))
+
+    def test_campaign_label_keeps_variant(self):
+        self.assertEqual(campaign_label("central-c608cde-500k-01-post"), "Central 500k 01 post")
+
     def test_parse_results_dir_rejects_empty_and_invalid_values(self):
         self.assertIsNone(parse_results_dir(""))
         self.assertIsNone(parse_results_dir(None))
@@ -274,6 +316,15 @@ class StreamlitDashboardTests(unittest.TestCase):
             summary = comparison_summary(comparisons[0]["rows"])
             self.assertEqual(summary[0]["reward"], -1)
             self.assertIsNone(summary[0]["reward_std"])
+
+            sac = values.replace("ppo_heating", "sac_heating")
+            for body, expected in [(sac, []), (f"{values}\n{sac}", comparisons)]:
+                with self.subTest(body=body):
+                    (comparison / "episodes.csv").write_text(
+                        f"{header}\n{body}\n", encoding="utf-8"
+                    )
+                    load_comparisons.clear()
+                    self.assertEqual(load_comparisons(root), (expected, []))
 
             (comparison / "episodes.csv").write_text(
                 f"{header}\n" + values.replace("ppo_heating_winter_s0", ""),
