@@ -150,16 +150,10 @@ with details:
 - For two RBC evaluations, `rbc_run_comparison()` requires matching splits and ordered episode keys. If any occupancy seed is missing in a run, its keys fall back to dates with empty seeds. Treat this as weaker evidence. A mismatch leaves aggregate values visible for reference and suppresses paired episode results.
 - Check the same weather, building, episode plan, horizon and reward settings. Keep training, validation and final test data separate. An agent seed and an occupancy seed serve different purposes. See the [episode plan](mdp-episodes.md).
 
-## 6. Design choices, checks and limits
+## 6. Design choices, validation and limitations
 
-**Design.** The four tabs let you move from a summary to individual episodes. Native Streamlit components keep the layout simple. The trade-off plot uses Vega-Lite so each controller keeps its color and a named legend entry when you filter the chart. Tables and CSV downloads use the same rows.
+The dashboard is designed to provide a clear and accessible comparison of RBC and PPO. Its interface uses standard Streamlit components to make the application easy to understand and maintain.
 
-**Checks.** The [dashboard tests](../tests/unit/test_streamlit_dashboard.py) cover file loading, invalid inputs, scenario matching, SAC exclusion, labels and traces. Checks with completed evaluations also confirmed that the displayed data, CSV exports and weekly series stayed consistent after the interface changes.
+The dashboard has been tested to ensure that the displayed values, graphs and exports remain consistent with the original simulation results.
 
-Run the tests from the repository root. They use test data, so you do not need your own evaluation files for this step.
-
-```bash
-python -m unittest discover -s tests/unit -p 'test_streamlit_dashboard.py' -v
-```
-
-**Limits.** The simulation represents one well-mixed office zone with synthetic occupancy. Results depend on the chosen weather, scenarios and controller settings. They cannot establish energy savings in a real building. For a presentation, state which scenarios you used and discuss energy, comfort and air quality together.
+These results are based on a simulated office with synthetic occupancy. They illustrate controller performance under the selected conditions but do not establish energy savings in a real building.
