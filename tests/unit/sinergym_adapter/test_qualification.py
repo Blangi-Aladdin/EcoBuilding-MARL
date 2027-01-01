@@ -176,6 +176,26 @@ class Qualification(unittest.TestCase):
         self.assertIn(None, [v for _,h,v in worker.exchange.writes if h == speed_handle])
         env.close()
 
+    def test_cooling_diagnostics_distinguish_on_off_and_reset_setpoint_override(self):
+        env, factory = self.create(episode=Episode((8, 7), days=1))
+        env.reset()
+        _, _, _, _, on_info = env.step(np.array((0, 1, 0), dtype=np.int64))
+        on_cooling = on_info["physical"]["diagnostics"]["cooling"]
+        self.assertEqual(on_cooling["availability_commanded"], 1)
+        self.assertEqual(on_cooling["setpoint_commanded_c"], 25.0)
+        self.assertTrue(on_cooling["setpoint_override_active"])
+        self.assertIn("speed_requested", on_cooling)
+        self.assertIn("speed_used", on_cooling)
+        self.assertIn("speed_effective_substeps", on_cooling)
+        self.assertIn("speed_final", on_cooling)
+
+        _, _, _, _, off_info = env.step(np.array((0, 0, 0), dtype=np.int64))
+        off_cooling = off_info["physical"]["diagnostics"]["cooling"]
+        self.assertEqual(off_cooling["availability_commanded"], 0)
+        self.assertIsNone(off_cooling["setpoint_commanded_c"])
+        self.assertFalse(off_cooling["setpoint_override_active"])
+        env.close()
+
     def test_T06_week_across_month_and_complete_day(self):
         env, factory = self.create(episode=Episode((7, 29), days=7))
         self.assertEqual(self.replay(env), "2025-08-05T00:00:00")

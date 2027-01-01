@@ -49,6 +49,8 @@ class FineLevelTests(unittest.TestCase):
         self.fine.synchronize_cooling()
         self.assertEqual(self.fine.cooling_speed_override, 0.5)
         self.assertEqual(self.api.calls[-1][2], 0.5)
+        self.assertEqual(self.fine.cooling_speed_requested, 0.5)
+        self.assertEqual(self.fine.cooling_speed_used, 0.5)
 
     def test_integer_levels_write_exactly_as_in_qualified_mode(self):
         qualified_api = Exchange()

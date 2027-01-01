@@ -69,6 +69,19 @@ class CorrectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "predictor variable"):
             self.controller.initialize(2)
 
+    def test_diagnostics_separate_requested_used_and_availability_setpoint(self):
+        self.controller.apply((0, 2, 0))
+        self.assertEqual(self.controller.cooling_speed_requested, 2)
+        self.sync(-500)
+        self.assertEqual(self.controller.cooling_speed_used, 2)
+        self.assertEqual(self.controller.cooling_availability_commanded, 1)
+        self.assertEqual(self.controller.cooling_setpoint_commanded_c, 25)
+        self.controller.apply((0, 0, 0))
+        self.assertEqual(self.controller.cooling_speed_requested, 0)
+        self.assertEqual(self.controller.cooling_speed_used, 0)
+        self.assertEqual(self.controller.cooling_availability_commanded, 0)
+        self.assertIsNone(self.controller.cooling_setpoint_commanded_c)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

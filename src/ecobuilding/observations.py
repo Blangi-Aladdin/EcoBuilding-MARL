@@ -1,4 +1,10 @@
-"""Observe completed EnergyPlus zone timesteps without writing to the model."""
+"""Observe completed EnergyPlus zone timesteps without writing to the model.
+
+Cooling availability/setpoint variables are zone reports or schedule readings,
+not inferred actuator state. In particular, an OFF cooling command does not
+require resetting the cooling setpoint: the schedule/native setpoint and/or
+the last actuator override may keep a 25 C reported setpoint.
+"""
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -174,7 +180,8 @@ class ObservationManager:
         return dict(self._samples[-1])
 
     def finalize_zone_step(self, *, zone_start=None, requested=None, last_applied=None, hvac_overrides_active=False,
-                           cooling_speed_override=0, cooling_setpoint_override_active=False, occupancy_override_active=False):
+                           cooling_speed_override=0, cooling_setpoint_override_active=False, occupancy_override_active=False,
+                           availability_commanded=None, setpoint_commanded_c=None, speed_requested=0):
         self._check_context()
         e, s = self.exchange, self._state
         year, month, day = e.calendar_year(s), e.month(s), e.day_of_month(s)
@@ -221,6 +228,39 @@ class ObservationManager:
         stages = sorted({r["dx_speed_level"] for r in self._samples if r["dx_total_w"] > 1e-6})
         if any(stage not in (1,2) for stage in stages):
             raise ValueError(f"Invalid active DX stage {stages}")
+        cooling_available_s = sum(r["seconds"] for r in self._samples
+                                  if r["dx_availability_schedule"] is not None
+                                  and r["dx_availability_schedule"] > 0.5)
+        cooling_requested_s = sum(r["seconds"] for r in self._samples) if availability_commanded else 0.0
+        cooling_runtime_s = sum(r["seconds"] for r in self._samples if r["dx_total_w"] > 1e-6)
+        speed_final = self._samples[-1]["dx_speed_level"]
+        availability_effective_final = final["dx_availability_schedule"]
+        setpoint_effective_final = final["cooling_setpoint_c"]
+        availability_effective_mean = means["dx_availability_schedule"]
+        setpoint_effective_mean = integrals["cooling_setpoint_c"] / seconds
+        cooling_diagnostics = {
+            "availability_commanded": availability_commanded,
+            "availability_effective_mean": availability_effective_mean,
+            "availability_effective_final": availability_effective_final,
+            "setpoint_commanded_c": setpoint_commanded_c,
+            "setpoint_effective_mean_c": setpoint_effective_mean,
+            "setpoint_effective_final_c": setpoint_effective_final,
+            "setpoint_override_active": bool(cooling_setpoint_override_active),
+            "speed_requested": speed_requested,
+            "speed_used": cooling_speed_override,
+            "speed_effective_substeps": [r["dx_speed_level"] for r in self._samples],
+            "speed_final": speed_final,
+            "cooling_runtime_s": cooling_runtime_s,
+            "cooling_available_s": cooling_available_s,
+            "cooling_requested_s": cooling_requested_s,
+            "dx_total_j": integrals["dx_total_w"],
+            "dx_sensible_j": integrals["dx_sensible_w"],
+            "dx_latent_j": integrals["dx_latent_w"],
+            "dx_electric_j": integrals["dx_electric_w"],
+        }
+        if not isclose(cooling_diagnostics["dx_electric_j"], dx_j,
+                       rel_tol=1e-9, abs_tol=1e-6):
+            raise ValueError("Cooling diagnostic electric integral differs from cooling_dx_j")
         time = dict(start=start.isoformat(), end=end.isoformat(), year=year, weather_year_api=e.year(s), month=month, day=day,
                     weekday_api=e.day_of_week(s), day_of_year_api=e.day_of_year(s), hour_api=hour,
                     minute_api=e.minutes(s), zone_step=slot, zone_seconds=seconds,
@@ -251,7 +291,9 @@ class ObservationManager:
                             "cooling_speed_override":cooling_speed_override,
                             "cooling_setpoint_override_active":cooling_setpoint_override_active,
                             "unusual":[k for k in ("indoor_rh_pct","outdoor_rh_pct") if final[k]>100],
-                            "unavailable":[k for k,h in self._handles.items() if h<0]},
+                            "unavailable":[k for k,h in self._handles.items() if h<0],
+                            "cooling": cooling_diagnostics,
+                            **cooling_diagnostics},
         }
         self.validate_observation(obs, fine_levels=self._fine_levels)
         self._last = deepcopy(obs)

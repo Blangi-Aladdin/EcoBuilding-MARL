@@ -57,6 +57,26 @@ class CoolingCommand(BaselineCoolingCommand):
     def speed_override(self):
         return self._speed
 
+    @property
+    def speed_requested(self):
+        """Cooling level requested for the zone, before predictor-based deactivation."""
+        return self._requested
+
+    @property
+    def speed_used(self):
+        """Cooling level currently used by the synchronized speed override."""
+        return self._speed
+
+    @property
+    def availability_commanded(self):
+        return int(self._requested != 0)
+
+    @property
+    def setpoint_commanded_c(self):
+        # OFF deliberately leaves the actuator/setpoint behavior of the base
+        # controller unchanged: no explicit native-setpoint restore is performed.
+        return self._setpoint_c if self._requested else None
+
     def synchronize_speed(self):
         """Use this predictor pass, after load prediction and before unitary simulation."""
         state, (_, speed, _) = self._binding()
