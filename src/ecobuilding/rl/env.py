@@ -72,6 +72,8 @@ class ActionMapper:
             self.space = gym.spaces.Box(np.array([low, 0.0][:n], np.float32), np.ones(n, np.float32))
         elif self.ventilation == "agent":
             self.space = gym.spaces.MultiDiscrete([len(self.levels), 3])
+        elif self.ventilation in (0, 1, 2):
+            self.space = gym.spaces.Discrete(len(self.levels))
         else:
             self.space = gym.spaces.Discrete(len(self.levels))
         self.rbc = SeasonalRBC(RBCConfig.load(resolve(cfg["rbc_config"]))) if self.ventilation == "rbc" else None
@@ -97,6 +99,8 @@ class ActionMapper:
             ventilation = int(np.clip(round(2 * raw), 0, 2)) if self.continuous else int(raw)
         elif self.ventilation == "rbc":
             ventilation = self.rbc.act(observation, info)[2]      # CO2 rule; its thermostat output is ignored
+        elif self.ventilation in (0, 1, 2):
+            ventilation = int(self.ventilation)
         else:
             ventilation = 0
         return heating, cooling, ventilation
@@ -149,9 +153,9 @@ class ThermalAgentEnv(gym.Env):
         observation, info = self.base.reset(seed=int(self.cfg["gym_seed"]), options=self.scenario.reset_options())
         self.mapper.reset()
         self.features.reset()
-        self.totals = EpisodeTotals()
+        self.totals = EpisodeTotals(initial_temperature_c=float(observation[0]))
         self._observation, self._info = observation, info
-        return self.features.transform(observation), {"control_start": self.scenario.date.strftime("%m-%d"),
+        return self.features.transform(observation, info), {"control_start": self.scenario.date.strftime("%m-%d"),
                              "occupancy_seed": self.scenario.occupancy_seed}
 
     def step(self, action):
@@ -162,7 +166,7 @@ class ThermalAgentEnv(gym.Env):
         compact = {"command": command}
         if terminated or truncated:
             compact["episode_metrics"] = self.totals.summary()
-        return self.features.transform(observation), reward, terminated, truncated, compact
+        return self.features.transform(observation, info), reward, terminated, truncated, compact
 
     def close(self):
         try:

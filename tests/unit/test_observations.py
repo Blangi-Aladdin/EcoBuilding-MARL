@@ -200,6 +200,40 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid DX speed"):
             ObservationManager.validate_observation(obs, fine_levels=True)
 
+    def test_cooling_diagnostics_distinguish_request_availability_and_effect(self):
+        self.api.values.update(
+            dx_availability_schedule=1.0, cooling_setpoint_c=25.0,
+            dx_speed_level=1, dx_total_w=30.0, dx_sensible_w=20.0,
+            dx_latent_w=10.0, dx_electric_w=20.0,
+        )
+        self.sample(300, 300, 0)
+        self.api.values.update(
+            dx_availability_schedule=0.0, cooling_setpoint_c=24.0,
+            dx_speed_level=0, dx_total_w=0.0, dx_sensible_w=0.0,
+            dx_latent_w=0.0, dx_electric_w=0.0,
+        )
+        self.sample(600, 900, 0)
+        obs = self.finish(
+            0, requested=(0, 1, 0), last_applied=(0, 1, 0),
+            hvac_overrides_active=True, cooling_speed_override=1,
+            cooling_setpoint_override_active=True,
+            availability_commanded=1, setpoint_commanded_c=25.0,
+            speed_requested=1,
+        )
+        cooling = obs["diagnostics"]["cooling"]
+        self.assertEqual(cooling["availability_commanded"], 1)
+        self.assertAlmostEqual(cooling["availability_effective_mean"], 1.0 / 3.0)
+        self.assertEqual(cooling["availability_effective_final"], 0.0)
+        self.assertEqual(cooling["setpoint_commanded_c"], 25.0)
+        self.assertAlmostEqual(cooling["setpoint_effective_mean_c"], 24.333333333333332)
+        self.assertEqual(cooling["speed_requested"], 1)
+        self.assertEqual(cooling["speed_used"], 1)
+        self.assertEqual(cooling["speed_effective_substeps"], [1, 0])
+        self.assertEqual(cooling["cooling_runtime_s"], 300)
+        self.assertEqual(cooling["cooling_available_s"], 300)
+        self.assertEqual(cooling["cooling_requested_s"], 900)
+        self.assertEqual(cooling["dx_electric_j"], obs["energy"]["cooling_dx_j"])
+
     def test_presence_and_historical_action(self):
         for index,people in enumerate((0,1,2),1):
             self.api.values["people"]=people

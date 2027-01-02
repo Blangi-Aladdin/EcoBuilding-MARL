@@ -186,6 +186,7 @@ class EcoBuildingSimulator(EnergyPlus):
     @callback
     def _before_weather(self, state):
         start, end = self._interval(state)
+        self._setpoint_overridden = False
         if self._origin is None:
             self._origin = datetime(start.year, *self.episode_config.first)
         if start < self._origin - ZONE_STEP:
@@ -244,6 +245,9 @@ class EcoBuildingSimulator(EnergyPlus):
             cooling_speed_override=self.hvac.cooling_speed_override,
             cooling_setpoint_override_active=self._setpoint_overridden,
             occupancy_override_active=controlled and self.profile is not None,
+            availability_commanded=(self.hvac.cooling_availability_commanded if controlled else None),
+            setpoint_commanded_c=(self.hvac.cooling_setpoint_commanded_c if controlled else None),
+            speed_requested=(self.hvac.cooling_speed_requested if controlled else 0),
         )
         start, end = (datetime.fromisoformat(physical["time"][key]) for key in ("start", "end"))
         if controlled and self.completed == 0:

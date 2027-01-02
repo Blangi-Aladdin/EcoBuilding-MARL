@@ -50,8 +50,9 @@ def validate(cfg):
         raise ValueError(f"season must be one of {SEASONS}")
     if cfg["mode"] not in ("heating", "thermal"):
         raise ValueError("mode must be heating or thermal")
-    if cfg["ventilation"] not in ("rbc", "agent", "none"):
-        raise ValueError("ventilation must be rbc, agent or none (not off: YAML reads off as false)")
+    ventilation = cfg["ventilation"]
+    if ventilation not in ("rbc", "agent", "none") and ventilation not in (0, 1, 2):
+        raise ValueError("ventilation must be rbc, agent, none or fixed level 0, 1 or 2")
     levels = sorted(float(x) for x in cfg["levels"])
     if not levels or levels[0] != 0 or not set(levels) <= {0.0, 0.25, 0.5, 1.0}:
         raise ValueError("levels must contain 0 and only 0, 0.25, 0.5 or 1.0 (the actuators' fine levels)")
@@ -82,7 +83,7 @@ def run_name(cfg):
     if cfg["ventilation"] != "rbc":
         name += f"_vent-{cfg['ventilation']}"
     if cfg.get("extended_observations"):
-        name += "_obs24"
+        name += "_obs28"
     for key, value in sorted((cfg.get("reward") or {}).items()):
         name += f"_{_abbreviation(key)}{value:g}" if isinstance(value, (int, float)) else f"_{_abbreviation(key)}"
     if cfg.get("tag"):

@@ -44,8 +44,8 @@ class StateTests(unittest.TestCase):
         result = Result(1, 0, start, start + timedelta(minutes=15), physical, (2, 0, 1), (2, 0, 1))
         vector, info = self.env._project(result, previous_temperature=20.25)
         hour_angle, year_angle = tau * 13.5 / 24, tau * 218 / 365
-        expected = [21, 43, 654, 14, 66, 123, 45, 5, 2, sin(hour_angle), cos(hour_angle),
-                    0, 1, sin(year_angle), cos(year_angle), 2, 0, 1, 0.75, 0.5]
+        expected = [99, 43, 654, 14, 66, 123, 45, 5, 2, sin(hour_angle), cos(hour_angle),
+                    0, 1, sin(year_angle), cos(year_angle), 2, 0, 1, 99 - 20.25, 0.5]
         np.testing.assert_allclose(vector, expected, atol=1e-7)
         self.assertEqual(STATE_NAMES, (
             "indoor_temperature", "indoor_relative_humidity", "indoor_co2", "outdoor_temperature",

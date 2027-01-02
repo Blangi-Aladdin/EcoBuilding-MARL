@@ -76,6 +76,7 @@ class RBCExecutionTests(unittest.TestCase):
                 physical = {
                     "time": {"month": 1},
                     "occupancy": {"people": 1},
+                    "indoor": {"indoor_c": 19},
                     "diagnostics": {
                         "substep_means": {
                             "indoor_c": 19,

@@ -69,6 +69,18 @@ class CorrectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "predictor variable"):
             self.controller.initialize(2)
 
+    def test_request_is_distinct_from_synchronized_cooling(self):
+        self.controller.apply((0, 2, 0))
+        self.assertEqual(self.controller.cooling_speed_requested, 2)
+        self.assertEqual(self.controller.cooling_availability_commanded, 1)
+        self.assertEqual(self.controller.cooling_setpoint_commanded_c, 25)
+        self.sync(100)
+        self.assertEqual(self.controller.cooling_speed_override, 0)
+        self.controller.apply((0, 0, 0))
+        self.assertEqual(self.controller.cooling_speed_requested, 0)
+        self.assertEqual(self.controller.cooling_availability_commanded, 0)
+        self.assertIsNone(self.controller.cooling_setpoint_commanded_c)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

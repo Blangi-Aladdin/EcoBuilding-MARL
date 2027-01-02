@@ -10,7 +10,9 @@ from ecobuilding.sinergym_adapter.state import STATE_NAMES
 
 
 EXTRA_NAMES = ("delta_indoor_co2_15min", "delta_indoor_temperature_1h",
-               "delta_outdoor_temperature_1h", "time_to_scheduled_occupancy")
+               "delta_outdoor_temperature_1h", "time_to_scheduled_occupancy",
+               "predicted_cooling_load_w", "effective_cooling_speed",
+               "ventilation_airflow_m3h", "ventilation_inlet_temperature_c")
 
 
 def _phase(obs, name, period):
@@ -41,14 +43,16 @@ class ObservationHistory:
     def space(self, base):
         if not self.enabled:
             return base
-        lower = np.array([-np.inf, -np.inf, -np.inf, 0], dtype=np.float32)
-        upper = np.array([np.inf, np.inf, np.inf, 4], dtype=np.float32)
+        lower = np.array([-np.inf, -np.inf, -np.inf, 0,
+                          -np.inf, 0, 0, -np.inf], dtype=np.float32)
+        upper = np.array([np.inf, np.inf, np.inf, 4,
+                          np.inf, 2, np.inf, np.inf], dtype=np.float32)
         return Box(np.concatenate((base.low, lower)), np.concatenate((base.high, upper)), dtype=np.float32)
 
     def reset(self):
         self.history.clear()
 
-    def transform(self, obs):
+    def transform(self, obs, info=None):
         if not self.enabled:
             return obs
         co2 = obs[STATE_NAMES.index("indoor_co2")]
@@ -60,5 +64,21 @@ class ObservationHistory:
             _, old_indoor, old_outdoor = self.history[0]
             delta_in, delta_out = indoor - old_indoor, outdoor - old_outdoor
         self.history.append((co2, indoor, outdoor))
-        extra = np.array([dc, delta_in, delta_out, scheduled_delay(obs)], dtype=np.float32)
+        predicted_load = effective_speed = ventilation_m3h = ventilation_inlet = 0.0
+        if isinstance(info, dict):
+            physical = info.get("physical")
+            if isinstance(physical, dict):
+                equipment = physical.get("equipment", {})
+                diagnostics = physical.get("diagnostics", {})
+                substeps = diagnostics.get("substep_means", {})
+                predicted_load = equipment.get("predicted_load_w")
+                if predicted_load is None:
+                    predicted_load = substeps.get("predicted_load_w", 0.0)
+                effective_speed = float(diagnostics.get("cooling_speed_override", 0.0))
+                ventilation_m3h = float(equipment.get("vent_m3_h", 0.0))
+                ventilation_inlet = float(substeps.get("vent_inlet_c", 0.0))
+        extra = np.array([dc, delta_in, delta_out, scheduled_delay(obs),
+                          predicted_load if predicted_load is not None else 0.0,
+                          effective_speed, ventilation_m3h, ventilation_inlet],
+                         dtype=np.float32)
         return np.concatenate((obs, extra))

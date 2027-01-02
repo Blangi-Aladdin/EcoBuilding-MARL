@@ -40,7 +40,7 @@ def run(output, scenario, action):
             totals["heating_kwh"] += energy["heating_kwh"]
             totals["cooling_dx_kwh"] += energy["cooling_dx_kwh"]
             totals["ventilation_kwh"] += energy["ventilation_kwh"]
-            totals["temp_sum"] += physical["diagnostics"]["substep_means"]["indoor_c"]
+            totals["temp_sum"] += physical["indoor"]["indoor_c"]
             totals["reward"] += reward
             totals["steps"] += 1
             totals["dx_steps"] += int(equipment["dx_active"])

@@ -36,6 +36,7 @@ class RewardConfig:
     humidity_weight: float = 0.1
     action_weight: float = 0.05
     unoccupied_heating_weight: float = 0.0
+    thermal_reversal_weight: float = 0.0
 
     def __post_init__(self):
         for name, value in vars(self).items():
@@ -73,6 +74,18 @@ def _unoccupied_heating(result, previous_temperature, temperature, occupied):
     return heating * min(1.0, (temperature - 15) / 3)
 
 
+def thermal_reversal_cost(previous_action, current_action):
+    """1 for a direct heating<->cooling reversal between consecutive applied actions."""
+    if previous_action is None or current_action is None:
+        return 0.0
+    previous_heating, previous_cooling, _ = previous_action
+    current_heating, current_cooling, _ = current_action
+    return float(
+        (previous_heating > 0 and current_cooling > 0)
+        or (previous_cooling > 0 and current_heating > 0)
+    )
+
+
 def interval_reward(result, previous_action, config, *, previous_temperature=None):
     """Evaluate actual measures and actions of the interval beginning at result.start."""
     physical = result.physical
@@ -106,6 +119,10 @@ def interval_reward(result, previous_action, config, *, previous_temperature=Non
     if config.unoccupied_heating_weight:
         components["unoccupied_heating"] = _unoccupied_heating(result, previous_temperature, temperature, occupied)
         weighted["unoccupied_heating"] = config.unoccupied_heating_weight * components["unoccupied_heating"]
+    if config.thermal_reversal_weight:
+        components["thermal_reversal"] = thermal_reversal_cost(previous_action, result.applied)
+        weighted["thermal_reversal"] = (
+            config.thermal_reversal_weight * components["thermal_reversal"])
     total = -sum(weighted.values())
     return total, {
         "components": components,

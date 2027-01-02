@@ -8,7 +8,7 @@ L’environnement expose une décision HVAC toutes les 15 minutes. L’objectif 
 
 | Position | Nom | Unité | Source et temporalité |
 |---:|---|---|---|
-| 1 | `indoor_temperature` | °C | `diagnostics.substep_means.indoor_c`, moyenne EnergyPlus du quart d’heure courant lue après le rapport de zone |
+| 1 | `indoor_temperature` | °C | `indoor.indoor_c`, température de fin d’intervalle de zone EnergyPlus |
 | 2 | `indoor_relative_humidity` | % | `diagnostics.substep_means.indoor_rh_pct`, moyenne pondérée des sous-pas HVAC terminés |
 | 3 | `indoor_co2` | ppm | `diagnostics.substep_means.co2_ppm`, même moyenne |
 | 4 | `outdoor_temperature` | °C | `outdoor.outdoor_c`, rapport de fin de zone |
@@ -26,7 +26,7 @@ L’environnement expose une décision HVAC toutes les 15 minutes. L’objectif 
 | 16 | `previous_heating_action` | niveau | Chauffage appliqué à l’intervalle terminé |
 | 17 | `previous_cooling_action` | niveau | Cooling appliqué à l’intervalle terminé |
 | 18 | `previous_ventilation_action` | niveau | Ventilation appliquée à l’intervalle terminé |
-| 19 | `delta_indoor_temperature` | °C | Moyenne intérieure actuelle moins celle de l’observation précédente |
+| 19 | `delta_indoor_temperature` | °C | Température de fin d’intervalle actuelle moins celle de l’observation précédente |
 | 20 | `previous_energy_kwh` | kWh | `energy.total_j / 3 600 000` sur l’intervalle terminé |
 
 L’encodage d’un indice `x` de période `p` utilise `sin(2πx/p)` et `cos(2πx/p)`. Un état observé à minuit porte l’heure zéro et le nouveau jour de semaine. La récompense de ce pas utilise le mois du début de l’intervalle, donc celui du jour terminé.

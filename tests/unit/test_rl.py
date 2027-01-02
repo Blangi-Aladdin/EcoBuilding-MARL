@@ -34,12 +34,17 @@ class FeatureTests(unittest.TestCase):
         obs[8] = 1
         for i in range(7):
             obs[0], obs[2], obs[3] = 20 + i, 800 - 10*i, 5 - i
-            result = history.transform(obs)
+            info = {"physical": {"equipment": {"predicted_load_w": -400.0,
+                                               "vent_m3_h": 40.0},
+                                 "diagnostics": {"cooling_speed_override": 1.0,
+                                                 "substep_means": {"vent_inlet_c": 2.0}}}}
+            result = history.transform(obs, info)
             np.testing.assert_array_equal(result[:20], obs)
             np.testing.assert_array_equal(result[20:], [-10 if i else 0, 4 if i >= 4 else 0,
-                                                        -4 if i >= 4 else 0, 0])
+                                                        -4 if i >= 4 else 0, 0,
+                                                        -400.0, 1.0, 40.0, 2.0])
         history.reset()
-        np.testing.assert_array_equal(history.transform(obs)[20:], np.zeros(4))
+        np.testing.assert_array_equal(history.transform(obs)[20:], np.zeros(8))
 
     def test_legacy_config_and_run_name(self):
         cfg = load_config()
@@ -69,6 +74,16 @@ class MappingTests(unittest.TestCase):
         discrete = ActionMapper(load_config(overrides=["ventilation=agent"]))
         self.assertEqual(list(discrete.space.nvec), [4, 3])
         self.assertEqual(discrete.triple(np.array([1, 2]), None, None), (0.5, 0, 2))
+
+    def test_fixed_ventilation_is_diagnostic_only(self):
+        for level in (0, 1, 2):
+            with self.subTest(level=level):
+                mapper = ActionMapper(load_config(overrides=[
+                    "mode=thermal",
+                    f"ventilation={level}",
+                ]))
+                self.assertEqual(mapper.triple(4, None, None)[2], level)
+                self.assertIsNone(mapper.rbc)
 
     def test_level_subset_and_validation(self):
         mapper = ActionMapper(load_config(overrides=["levels=[0, 0.5, 1.0]", "ventilation=none"]))
@@ -175,7 +190,7 @@ class EnvironmentTests(unittest.TestCase):
         env = ThermalAgentEnv(dict(self.cfg, mode="thermal", ventilation="agent",
                                    extended_observations=True), "validation")
         self.addCleanup(env.close)
-        self.assertEqual(env.observation_space.shape, (24,))
+        self.assertEqual(env.observation_space.shape, (28,))
         self.assertIsNone(env.mapper.rbc)
         self.assertEqual(list(env.action_space.nvec), [7, 3])
         obs, _ = env.reset(seed=0)
@@ -202,6 +217,9 @@ class EnvironmentTests(unittest.TestCase):
         metrics = info["episode_metrics"]
         self.assertEqual(metrics["transitions"], 672)
         self.assertGreater(metrics["energy_kwh"], 0)
+        self.assertIn("direct_thermal_reversals", metrics)
+        self.assertIn("effective_heating_steps", metrics)
+        self.assertIn("ineffective_cooling_steps", metrics)
         env.close()
         self.assertFalse(env.work_dir.exists())
 
@@ -226,6 +244,20 @@ class EnvironmentTests(unittest.TestCase):
             finally:
                 env.close()
             self.assertEqual(len(trace), 672)
+            for key in ("scenario", "occupancy_seed", "agent_seed", "indoor_c", "previous_indoor_c",
+                        "delta_indoor_temperature_c", "thermal_mode", "direct_reversal",
+                        "effective_cooling", "effective_heating", "cooling_activity_source",
+                        "cooling_thermal_kwh", "predicted_load_w", "dx_speed_when_cooling",
+                        "reward_action_change", "temperature_violation", "co2_violation",
+                        "humidity_violation"):
+                self.assertIn(key, trace[0])
+            self.assertEqual(trace[0]["scenario"], scenario.date.strftime("%m-%d"))
+            self.assertEqual(trace[0]["occupancy_seed"], scenario.occupancy_seed)
+            for key in ("direct_thermal_reversals", "max_consecutive_reversals",
+                        "cooling_request_steps", "ineffective_cooling_steps",
+                        "effective_cooling_steps", "effective_heating_steps",
+                        "unoccupied_cooling_requests", "occupied_cooling_requests"):
+                self.assertIn(key, summary)
             rows.append(dict(controller=label, run=label, **summary))
         stats = paired_comparison(rows, "rbc")
         self.assertEqual(set(stats["controller"]), {name})

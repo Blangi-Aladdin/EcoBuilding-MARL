@@ -1,6 +1,7 @@
 """Figures for the RBC / agent comparison (saved under <outputs>/figures).
 
     python scripts/plot_controllers.py week   --results winter --scenario 0
+    python scripts/plot_controllers.py diagnostics --results winter --scenario 0 --controller ppo_heating_winter_s0
     python scripts/plot_controllers.py curves --runs 'ppo_heating_winter_s*' 'ppo_heating_winter_otw6_s*'
     python scripts/plot_controllers.py pareto --results winter
 """
@@ -75,6 +76,78 @@ def week(args, paths):
     save(fig, paths["figures"], args.out or f"week_{args.results}_{args.scenario:03d}.png")
 
 
+def diagnostics(args, paths):
+    """Five aligned panels for one trace: temperature, requested mode, energy, load, occupancy."""
+    folder = paths["results"] / args.results
+    traces = sorted(glob.glob(str(folder / "traces" / f"*__{args.scenario:03d}.csv")))
+    if args.controller:
+        traces = [t for t in traces if Path(t).name.split("__")[0] == args.controller]
+    if not traces:
+        raise SystemExit(f"No trace for scenario {args.scenario} in {folder / 'traces'}")
+    if len(traces) > 1:
+        raise SystemExit("Several controllers match; choose one with --controller")
+    trace_path = Path(traces[0])
+    label = trace_path.name.split("__")[0]
+    d = pd.read_csv(trace_path)
+    hours = d["step"].to_numpy() * 0.25
+    occupied = d["occupants"].to_numpy() > 0
+    fig, axes = plt.subplots(5, 1, figsize=(13, 12), sharex=True)
+    ax = axes[0]
+    if "low_c" in d:
+        ax.fill_between(hours, d["low_c"], d["high_c"], step="post", color="tab:green", alpha=0.2,
+                        label="comfort bounds (occupied) / 15-28 °C (empty)")
+    if "outdoor_c" in d:
+        ax.plot(hours, d["outdoor_c"], "--", color="tab:blue", alpha=0.6, label="outdoor")
+    ax.plot(hours, d["indoor_c"], color="tab:red", lw=1.4, label="indoor zone-end")
+    if "previous_indoor_c" in d:
+        ax.plot(hours, d["previous_indoor_c"], color="gray", lw=0.8, alpha=0.6, label="previous")
+    ax.set_ylabel("temperature (°C)")
+    ax.legend(loc="upper right", fontsize=7, frameon=False)
+    ax.grid(alpha=0.25)
+
+    mode = np.where(d["heating"] > 0, d["heating"] / 2, -d["cooling"] / 2)
+    axes[1].step(hours, mode, where="post", color="tab:purple", lw=1.2,
+                 label="requested (+ heating / - cooling)")
+    if "effective_cooling" in d:
+        act = np.where(d["effective_heating"] == True, 1.0, 0.0) - np.where(  # noqa: E712
+            d["effective_cooling"] == True, 1.0, 0.0)  # noqa: E712
+        axes[1].step(hours, act, where="post", color="tab:orange", lw=0.8, alpha=0.8,
+                     label="measured effect (+ heating / - cooling)")
+    axes[1].set_ylim(-1.2, 1.2)
+    axes[1].set_ylabel("thermal mode\n(fraction capacity)")
+    axes[1].axhline(0, color="k", lw=0.5)
+    axes[1].legend(loc="upper right", fontsize=7, frameon=False)
+    axes[1].grid(alpha=0.25)
+
+    for column, style, label_text in (
+            ("heating_kwh", "tab:red", "heating kWh"),
+            ("cooling_dx_kwh", "tab:blue", "DX electricity kWh"),
+            ("cooling_thermal_kwh", "tab:cyan", "DX thermal kWh")):
+        if column in d and d[column].notna().any():
+            axes[2].step(hours, d[column], where="post", color=style, lw=1.1, label=label_text)
+    axes[2].set_ylabel("energy per step (kWh)")
+    axes[2].legend(loc="upper right", fontsize=7, frameon=False)
+    axes[2].grid(alpha=0.25)
+
+    if "predicted_load_w" in d:
+        axes[3].plot(hours, d["predicted_load_w"], color="tab:brown", lw=1.1)
+    axes[3].set_ylabel("predicted sensible\nload (W)")
+    axes[3].axhline(0, color="k", lw=0.5)
+    axes[3].grid(alpha=0.25)
+
+    axes[4].step(hours, d["occupants"], where="post", color="tab:gray", lw=1.2)
+    axes[4].fill_between(hours, 0, d["occupants"], step="post", color="tab:gray", alpha=0.2)
+    axes[4].set_ylabel("occupants")
+    axes[4].set_xlabel(f"control week starting {d['end'].iloc[0][5:10]} (month-day)")
+    axes[4].grid(alpha=0.25)
+    ax.fill_between(hours, *ax.get_ylim(), where=occupied, step="post", color="gray", alpha=0.08)
+    ticks = np.arange(0, hours[-1] + 1, 24)
+    axes[-1].set_xticks(ticks)
+    axes[-1].set_xticklabels([f"day {i + 1}" for i in range(len(ticks))])
+    save(fig, paths["figures"],
+         args.out or f"diagnostics_{args.results}_{label}_{args.scenario:03d}.png")
+
+
 def curves(args, paths):
     tags = args.tags
     fig, axes = plt.subplots(1, len(tags), figsize=(5 * len(tags), 3.6), squeeze=False)
@@ -136,6 +209,11 @@ def main():
     w.add_argument("--scenario", type=int, default=0)
     w.add_argument("--controllers", nargs="*", default=None, help="run names to show (default: all)")
     w.add_argument("--out")
+    dg = sub.add_parser("diagnostics")
+    dg.add_argument("--results", required=True, help="result folder name (from evaluate_controllers.py)")
+    dg.add_argument("--scenario", type=int, default=0)
+    dg.add_argument("--controller", help="run name shown in the trace filename")
+    dg.add_argument("--out")
     c = sub.add_parser("curves")
     c.add_argument("--runs", nargs="+", required=True, help="glob patterns of runs in <outputs>/models")
     c.add_argument("--tags", nargs="+", default=["rollout/ep_rew_mean", "eval/mean_reward",
@@ -148,7 +226,7 @@ def main():
     p.add_argument("--out")
     args = parser.parse_args()
     paths = outputs(load_config(args.config, args.set))
-    {"week": week, "curves": curves, "pareto": pareto}[args.command](args, paths)
+    {"week": week, "diagnostics": diagnostics, "curves": curves, "pareto": pareto}[args.command](args, paths)
 
 
 if __name__ == "__main__":

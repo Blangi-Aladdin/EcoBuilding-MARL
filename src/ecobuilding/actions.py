@@ -141,6 +141,18 @@ class HVACController:
     def cooling_speed_override(self):
         return self._cooling.speed_override
 
+    @property
+    def cooling_speed_requested(self):
+        return self._cooling.speed_requested
+
+    @property
+    def cooling_availability_commanded(self):
+        return self._cooling.availability_commanded
+
+    @property
+    def cooling_setpoint_commanded_c(self):
+        return self._cooling.setpoint_commanded_c
+
     def get_last_action(self):
         return self._last_action
 

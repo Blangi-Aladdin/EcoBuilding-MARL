@@ -71,13 +71,17 @@ l’écart avec le RBC ne porte que sur la commande thermique. `levels` peut res
 ## Observation, récompense, épisodes
 
 - **Observation** : l’état qualifié à 20 composantes, normalisé par `VecNormalize` (statistiques dans
-  `vecnorm.pkl`, à garder avec le modèle).
-- **Option expérimentale** : `extended_observations=true` ajoute quatre valeurs avant normalisation
-  et le suffixe `_obs24` au nom du modèle. La valeur par défaut est `false`, y compris pour les
+  `vecnorm.pkl`, à garder avec le modèle). La température intérieure est `indoor.indoor_c` (fin
+  d’intervalle de zone) et le delta compare deux valeurs de fin d’intervalle consécutives ; l’humidité
+  et le CO₂ restent les moyennes des sous-pas HVAC.
+- **Option expérimentale** : `extended_observations=true` ajoute huit valeurs physiques avant normalisation
+  et le suffixe `_obs24` au nom du modèle (identifiant historique conservé). La valeur par défaut est `false`, y compris pour les
   anciens modèles. Le contrôleur rechargé utilise la configuration enregistrée du modèle.
-  Les 20 valeurs originales restent dans le même ordre. Les entrées 21 à 24 sont, dans l’ordre :
+  Les 20 valeurs originales restent dans le même ordre. Les entrées 21 à 28 sont, dans l’ordre :
   variation du CO₂ intérieur sur 15 min (ppm), variations des températures intérieure puis extérieure
-  sur 1 h (°C), délai jusqu’au prochain créneau nominal (heures, plafonné à 4).
+  sur 1 h (°C), délai jusqu’au prochain créneau nominal (heures, plafonné à 4),
+  charge sensible prédite de refroidissement (W), vitesse DX effective utilisée, débit de ventilation
+  (m³/h) et température d’entrée de ventilation (°C).
   Les variations comparent la dernière mesure aux mesures d’un et de quatre pas auparavant.
   L’historique repart de l’observation initiale à chaque épisode. Une variation vaut zéro tant que
   sa mesure antérieure manque. Le délai utilise l’horloge simulée et les créneaux fixes du lundi
@@ -85,7 +89,11 @@ l’écart avec le RBC ne porte que sur la commande thermique. `levels` peut res
   observée. Le calcul ne consulte ni le profil d’occupation généré ni la météo future.
 - **Récompense** : `interval_reward` du lot 2. La clé `reward:` du YAML surcharge `RewardConfig`
   (par exemple `occupied_temperature_weight`, `energy_scale_kwh`, `action_weight`). Les noms de runs
-  contiennent les surcharges (`otw6` pour `occupied_temperature_weight: 6`).
+  contiennent les surcharges (`otw6` pour `occupied_temperature_weight: 6`). L’option
+  `reward.thermal_reversal_weight` (défaut `0.0`) ajoute une pénalité optionnelle par inversion
+  thermique directe `chauffage -> froid` ou `froid -> chauffage` ; à zéro, les cinq composantes
+  historiques et la récompense sont inchangées. Aucune pénalité au premier pas, après un reset,
+  pour `chauffage -> arrêt`, `arrêt -> froid` ou un changement de ventilation seule.
 - **Épisodes** : manifestes du lot 2. Train tire un épisode de la saison à chaque reset ; Validation et
   Test suivent l’ordre du manifeste. `season` retient les épisodes dont les 7 jours de contrôle sont
   dans la saison :
@@ -163,6 +171,63 @@ eb python -m unittest discover -s tests/unit -v
 `evaluate_controllers.py` accepte `--manifest` comme `run_rbc_evaluation.py`, `--season all` et
 `--no-rbc`. Il écrit `episodes.csv`, `summary.csv`, `stats.csv`, `traces/*.csv` et `meta.json` (empreintes
 du modèle, de l’EPW et du plan, paramètres RBC, récompense).
+
+## Diagnostic des oscillations thermiques (issue #14)
+
+`src/ecobuilding/rl/diagnostics.py` classifie chaque intervalle sans confondre demande et effet physique :
+
+- **Mode thermique demandé** : `HEATING` si chauffage > 0 et froid = 0, `COOLING` si froid > 0 et
+  chauffage = 0, `OFF` sinon ; des commandes simultanées sont invalides.
+- **Inversion directe** : `HEATING -> COOLING` ou `COOLING -> HEATING` entre deux décisions
+  consécutives d’un même épisode. Les passages par `OFF`, les modes inchangés et la ventilation seule
+  ne comptent pas. Une alternance `HEAT, COOL, HEAT, COOL` compte 3 inversions dans une seule série
+  de 4 décisions ; `HEAT, COOL, OFF, HEAT, COOL` compte deux séries de 1 inversion.
+- **Effet physique mesuré** : le chauffage utilise `energy.heating_j` ; le froid privilégie la
+  puissance thermique mesurée `equipment.dx_total_w` (W, intégrée sur `zone_seconds`). Si elle manque,
+  `energy.cooling_dx_j` (électricité DX, J) sert de proxy explicite. Une mesure absente reste `None`
+  et est comptée comme indisponible, jamais comme zéro. Les seuils par défaut sont `1e-6 J` et
+  `1e-6 W`, cohérents avec les contrôles d’observation existants.
+
+Les métriques d’épisode ajoutées (en plus des métriques historiques) incluent
+`heating_to_cooling_reversals`, `cooling_to_heating_reversals`, `direct_thermal_reversals`,
+`effective_thermal_reversals`, `max_consecutive_reversals`, `alternating_runs`,
+`alternating_run_decisions`, `cooling_request_steps`, `effective_cooling_steps`,
+`ineffective_cooling_steps`, `effective_cooling_requests`, `effective_heating_steps`,
+`cooling_effect_unavailable_steps`, `occupied_cooling_requests`, `unoccupied_cooling_requests`, les
+compteurs ventilés par occupation et les taux normalisés (`direct_reversal_rate`,
+`ineffective_cooling_rate`, taux occupés/inoccupés). `switches` reste le changement de triplet complet
+(ventilation comprise) et n’est pas confondu avec les inversions thermiques.
+
+Chaque trace CSV par pas contient aussi la température actuelle et précédente, sa variation,
+l’occupation, les niveaux demandés et appliqués, les énergies kWh (dont
+`cooling_thermal_kwh` si disponible), le mode thermique, l’inversion, les activités effectives et
+leurs sources, la charge prédite, les vitesses DX, le nombre et la durée des sous-pas HVAC, la
+récompense et ses composantes, ainsi que les violations de confort, CO₂ et humidité. Les colonnes
+historiques restent présentes pour `plot_controllers.py`.
+
+Commandes de diagnostic (Docker hors ligne, sorties dans `simulation-outputs`) :
+
+```bash
+python scripts/check_action_levels.py --output /project/simulation-outputs/sinergym-runs/issue14-levels
+python scripts/evaluate_controllers.py --split validation --season winter --name issue14-validation-winter
+python scripts/plot_controllers.py week --results issue14-validation-winter --scenario 0
+python scripts/plot_controllers.py diagnostics --results issue14-validation-winter --scenario 0 --controller rbc
+```
+
+`evaluate_controllers.py` réserve les résultats ; choisir un nouveau `--name` à chaque exécution. Sur
+les scénarios Validation d’hiver à deux épisodes, le plus petit p bilatéral exact de Wilcoxon est
+0,5 : ces deux épisodes servent au diagnostic, pas à conclure une supériorité statistique. Pour une
+comparaison PPO/RBC significative, évaluer les quatre saisons (`--season all`, minimum 8 scénarios).
+`diagnostics` trace cinq panneaux alignés (température, mode thermique demandé et effet mesuré,
+énergie par pas, charge prédite, occupation) pour un contrôleur et un scénario.
+
+Le contrôle ponctuel des niveaux d’action (`check_action_levels.py`, scénarios Train) donne, pour le
+chauffage d’hiver, 84/168/336 kWh et 18,49/24,63/36,23 °C aux fractions 0,5/1/2 ; en froid d’été,
+0,5 (15,30 kWh), 1 (14,77 kWh) et 2 (16,95 kWh) donnent 24,43/24,47/24,14 °C avec 492/478/384 pas DX
+actifs. Les fractions 0,5 et 1 sont donc quasi redondantes en froid, tandis que 2 surchauffe ou
+surcharge ; ce constat motive l’audit d’oscillation mais ne remplace pas une comparaison de politiques
+à budget d’entraînement égal. Aucun checkpoint PPO historique n’étant présent dans les sorties du
+projet, aucune réduction historique ne peut être revendiquée sans réentraîner le protocole complet.
 
 ## Suivi de la convergence
 

@@ -22,7 +22,7 @@ class RewardTests(unittest.TestCase):
         physical = {
             "diagnostics": {"substep_means": {
                 "indoor_c": temperature, "indoor_rh_pct": humidity, "co2_ppm": co2}},
-            "indoor": {"indoor_c": 22, "indoor_rh_pct": 50, "co2_ppm": 800},
+            "indoor": {"indoor_c": temperature, "indoor_rh_pct": humidity, "co2_ppm": co2},
             "occupancy": {"people": people}, "energy": {"total_j": energy_j},
         }
         return Result(1, 0, start, start + timedelta(minutes=15), physical, action, action)

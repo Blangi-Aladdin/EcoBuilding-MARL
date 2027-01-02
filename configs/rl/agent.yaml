@@ -10,7 +10,7 @@ rbc_config: configs/rbc/office_default.json   # used for the ventilation rule an
 episode_plan: configs/rl/office_mdp.json      # Train / Validation / Test manifests (lot 2)
 cooling_setpoint_c: 25    # qualified DX setpoint
 gym_seed: 42              # seed passed to EcoBuildingEnv.reset (same default as run_rbc_evaluation.py)
-reward: {}                # Optional protected heating penalty: {unoccupied_heating_weight: 1.0} (default 0)
+reward: {}                # RewardConfig overrides; optional unoccupied_heating_weight and thermal_reversal_weight (default 0)
 tag: ''                   # optional suffix of the run name
 outputs: simulation-outputs/sinergym-runs/rl   # models, logs, results (writable in the eb container)
 

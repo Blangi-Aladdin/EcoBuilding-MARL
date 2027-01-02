@@ -41,6 +41,8 @@ def main():
     parser.add_argument("--manifest", type=Path, help="exported manifest to replay (same as run_rbc_evaluation.py)")
     parser.add_argument("--runs", nargs="*", default=[], help="glob patterns of trained runs in <outputs>/models")
     parser.add_argument("--no-rbc", action="store_true", help="do not evaluate the RBC baseline")
+    parser.add_argument("--ventilation", choices=("rbc", "agent", "none", "0", "1", "2"),
+                        help="diagnostic override of the trained controller ventilation mode")
     parser.add_argument("--name", default=None, help="name of the result folder")
     parser.add_argument("--keep-outputs", action="store_true", help="keep the EnergyPlus output folders")
     args = parser.parse_args()
@@ -67,7 +69,19 @@ def main():
         if not matches:
             parser.error(f"No trained model matches --runs {pattern!r} in {paths['models']}")
         for run_dir in matches:
-            controllers.append((run_dir.name, AgentController(run_dir)))
+            override = args.ventilation
+            if override in ("0", "1", "2"):
+                override = int(override)
+            label = run_dir.name
+            if override is not None:
+                label += f"_vent-{override}"
+            agent = (AgentController(run_dir)
+                     if override is None
+                     else AgentController(run_dir, ventilation_override=override))
+            controllers.append((
+                label,
+                agent,
+            ))
     if not controllers:
         parser.error("Nothing to evaluate: check --runs (patterns relative to <outputs>/models, quoted)")
 

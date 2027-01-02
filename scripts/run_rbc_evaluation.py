@@ -78,7 +78,7 @@ def execute(output, scenario, controller, gym_seed):
                 energy = physical["energy"]
                 month = physical["time"]["month"]
                 occupants = physical["occupancy"]["people"]
-                temperature = physical["diagnostics"]["substep_means"]["indoor_c"]
+                temperature = physical["indoor"]["indoor_c"]
                 co2 = physical["diagnostics"]["substep_means"]["co2_ppm"]
                 humidity = physical["diagnostics"]["substep_means"]["indoor_rh_pct"]
                 occupied = occupants > 0

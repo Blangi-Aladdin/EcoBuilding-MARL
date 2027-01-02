@@ -12,7 +12,7 @@ from .transport import EpisodeError
 
 
 MEASUREMENTS = (
-    ("indoor_temperature", ("diagnostics", "substep_means", "indoor_c")),
+    ("indoor_temperature", ("indoor", "indoor_c")),
     ("indoor_relative_humidity", ("diagnostics", "substep_means", "indoor_rh_pct")),
     ("indoor_co2", ("diagnostics", "substep_means", "co2_ppm")),
     ("outdoor_temperature", ("outdoor", "outdoor_c")),

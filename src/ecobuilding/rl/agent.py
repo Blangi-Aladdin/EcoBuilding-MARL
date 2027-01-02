@@ -128,9 +128,12 @@ class AgentController:
 
     fine_levels = True
 
-    def __init__(self, run_dir):
+    def __init__(self, run_dir, *, ventilation_override=None):
         self.name = run_dir.name
         self.cfg = load_config(run_dir / "config.yaml")
+        if ventilation_override is not None:
+            self.cfg = dict(self.cfg)
+            self.cfg["ventilation"] = ventilation_override
         cls = PPO if self.cfg["algo"]["name"] == "ppo" else SAC
         self.model = cls.load(run_dir / "final.zip", device="cpu")
         with (run_dir / "vecnorm.pkl").open("rb") as stream:
@@ -143,6 +146,6 @@ class AgentController:
         self.features.reset()
 
     def act(self, observation, info=None):
-        inputs = self.features.transform(observation)
+        inputs = self.features.transform(observation, info)
         action, _ = self.model.predict(self.normalizer.normalize_obs(inputs), deterministic=True)
         return self.mapper.triple(action, observation, info)

@@ -151,6 +151,7 @@ class SimulationRunner:
             nonlocal last, controlled, setpoint_overridden
             i = len(commands)
             action = actions[i]
+            setpoint_overridden = False
             previous = observer.get_observation()
             if (previous is None) != (i == 0):
                 raise RuntimeError("Missing or residual observation at the decision boundary")
@@ -193,7 +194,10 @@ class SimulationRunner:
                 requested=command["requested"], last_applied=hvac.get_last_action(),
                 hvac_overrides_active=command["active"], cooling_speed_override=hvac.cooling_speed_override,
                 cooling_setpoint_override_active=setpoint_overridden,
-                occupancy_override_active=scenario.profile is not None)
+                occupancy_override_active=scenario.profile is not None,
+                availability_commanded=(hvac.cooling_availability_commanded if command["active"] else None),
+                setpoint_commanded_c=(hvac.cooling_setpoint_commanded_c if command["active"] else None),
+                speed_requested=hvac.cooling_speed_requested)
             observations.append(obs)
             event(s, "zone_end_observation", len(commands), people=obs["occupancy"]["people"],
                   speed=hvac.cooling_speed_override, action=command["requested"], exposed=obs["time"]["end"])
