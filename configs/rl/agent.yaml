@@ -5,6 +5,7 @@ mode: heating             # heating -> Discrete(4), cooling kept off;  thermal -
 levels: [0, 0.25, 0.5, 1.0]   # fraction of capacity when the agent turns a device on (0, 25, 50, 100 %)
 continuous: false         # Box action snapped to the nearest level (required by SAC)
 extended_observations: false  # append three measured trends and a nominal occupancy countdown
+comfort_margins: false    # append three distances to the seasonal comfort limits (23 observations)
 ventilation: rbc          # rbc: CO2 rule of SeasonalRBC (same as the baseline) | agent: 3 levels chosen by the agent | none
 rbc_config: configs/rbc/office_default.json   # used for the ventilation rule and as the baseline controller
 episode_plan: configs/rl/office_mdp.json      # Train / Validation / Test manifests (lot 2)
@@ -22,6 +23,7 @@ algo:
   eval_episodes: 0        # validation episodes per evaluation (0 = all validation episodes of the season)
   eval_freq: 20160        # validation every eval_freq environment steps (30 episodes)
   gamma: null             # null = gamma of the episode plan (0.99)
+  checkpoint: final       # model used after training: final | best (best validation reward)
   vec: subproc            # subproc (real EnergyPlus: one simulation per process) | dummy (unit tests only)
   ppo: {learning_rate: 3.0e-4, n_steps: 1344, batch_size: 224, n_epochs: 10, gae_lambda: 0.95,
         clip_range: 0.2, ent_coef: 0.01, net_arch: [64, 64]}

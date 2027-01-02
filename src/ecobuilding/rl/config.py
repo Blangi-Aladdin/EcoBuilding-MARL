@@ -46,6 +46,10 @@ def load_config(path=DEFAULT_CONFIG, overrides=()):
 def validate(cfg):
     if not isinstance(cfg.get("extended_observations", False), bool):
         raise ValueError("extended_observations must be a boolean")
+    if not isinstance(cfg.get("comfort_margins", False), bool):
+        raise ValueError("comfort_margins must be a boolean")
+    if cfg["algo"].get("checkpoint", "final") not in ("final", "best"):
+        raise ValueError("algo.checkpoint must be final or best")
     if cfg["season"] not in SEASONS:
         raise ValueError(f"season must be one of {SEASONS}")
     if cfg["mode"] not in ("heating", "thermal"):
@@ -81,8 +85,9 @@ def run_name(cfg):
         name += "_lv" + "-".join(f"{float(x):g}" for x in sorted(cfg["levels"]))
     if cfg["ventilation"] != "rbc":
         name += f"_vent-{cfg['ventilation']}"
-    if cfg.get("extended_observations"):
-        name += "_obs24"
+    size = 20 + 3 * bool(cfg.get("comfort_margins")) + 4 * bool(cfg.get("extended_observations"))
+    if size > 20:
+        name += f"_obs{size}"
     for key, value in sorted((cfg.get("reward") or {}).items()):
         name += f"_{_abbreviation(key)}{value:g}" if isinstance(value, (int, float)) else f"_{_abbreviation(key)}"
     if cfg.get("tag"):

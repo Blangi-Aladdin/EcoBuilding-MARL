@@ -1,0 +1,9 @@
+# One PPO specialist per period; all start from the same year-round agent and were tuned on Train weeks.
+# The guards cancel cooling or heating while the room is still clearly comfortable.
+winter: {months: [1, 2, 3]}
+spring: {months: [4, 5], no_cooling_below_c: 25.9}
+summer: {months: [6, 7, 8], no_cooling_below_c: 26.4, no_heating_above_c: 22.4, cool_room_agent: cool_summer, free_cooling: {occupied_above_c: 25.5, empty_above_c: 26, cooler_outside_by_c: 3.5}}
+cool_summer: {months: []}
+september: {months: [9], no_cooling_below_c: 26.4, no_heating_above_c: 19.1, free_cooling: {occupied_above_c: 25.5, empty_above_c: 26, cooler_outside_by_c: 3.5}}
+october: {months: [10], no_cooling_below_c: 25.9, no_heating_above_c: 19.2}
+november_december: {months: [11, 12]}

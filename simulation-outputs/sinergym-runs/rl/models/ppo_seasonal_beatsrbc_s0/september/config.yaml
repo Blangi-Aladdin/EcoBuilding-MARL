@@ -1,0 +1,46 @@
+season: all
+mode: thermal
+levels:
+- 0
+- 0.25
+- 0.5
+- 1.0
+continuous: false
+extended_observations: false
+comfort_margins: true
+ventilation: rbc
+rbc_config: configs/rbc/office_default.json
+episode_plan: configs/rl/office_mdp.json
+cooling_setpoint_c: 25
+gym_seed: 42
+reward: {}
+tag: ''
+outputs: simulation-outputs/sinergym-runs/rl
+algo:
+  name: ppo
+  total_timesteps: 500000
+  n_envs: 4
+  seed: 0
+  eval_episodes: 0
+  eval_freq: 20160
+  gamma: 0.95
+  checkpoint: best
+  vec: subproc
+  ppo:
+    learning_rate: 0.001
+    n_steps: 672
+    batch_size: 224
+    n_epochs: 10
+    gae_lambda: 0.5
+    clip_range: 0.2
+    ent_coef: 0.01
+    net_arch:
+    - 64
+    - 64
+  sac:
+    learning_rate: 0.0003
+    buffer_size: 300000
+    batch_size: 256
+    tau: 0.005
+    learning_starts: 5000
+    ent_coef: auto
