@@ -2,7 +2,9 @@
 
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -10,7 +12,7 @@ import numpy as np
 from ecobuilding.episodes import EpisodePlan
 from ecobuilding.rl import ActionMapper, ThermalAgentEnv, load_config, run_name, select_scenarios
 from ecobuilding.rl.env import make_base_env
-from ecobuilding.rl.features import ObservationHistory, scheduled_delay
+from ecobuilding.rl.features import ObservationHistory, comfort_margins, scheduled_delay
 from ecobuilding.rl.evaluation import paired_comparison, run_episode, wilcoxon_signed_rank
 from sinergym_adapter.doubles import WorkerFactory
 
@@ -49,6 +51,94 @@ class FeatureTests(unittest.TestCase):
         self.assertNotEqual(run_name(cfg), run_name(dict(cfg, extended_observations=True)))
         with self.assertRaises(ValueError):
             load_config(overrides=["extended_observations=1"])
+
+
+class ComfortMarginTests(unittest.TestCase):
+    @staticmethod
+    def observation(month_day, indoor, heating):
+        obs = np.zeros(20, dtype=np.float32)
+        phase = 2 * np.pi * ((date(2001, *month_day) - date(2001, 1, 1)).days) / 365
+        obs[0], obs[13], obs[14], obs[15] = indoor, np.sin(phase), np.cos(phase), heating
+        return obs
+
+    def test_margins_follow_the_season_at_its_boundaries(self):
+        for month_day, indoor, heating, expected in (
+                ((1, 1), 21, 1, (1, 2, -2.5)), ((2, 28), 19, 0, (-1, 4, -1)), ((3, 1), 19, 0, (-1, 7, -1)),
+                ((5, 31), 25, 0, (5, 1, 5)), ((6, 1), 25, 0, (2, 1, 2)), ((8, 31), 22, 2, (-1, 4, -8)),
+                ((9, 1), 22, 0, (2, 4, 2)), ((12, 1), 22, 0.5, (2, 1, 0.25))):
+            with self.subTest(month_day=month_day):
+                np.testing.assert_allclose(comfort_margins(self.observation(month_day, indoor, heating)), expected, atol=1e-5)
+
+    def test_sizes_names_and_validation(self):
+        base = ThermalAgentEnv(load_config(), "validation").observation_space
+        for settings, size, suffix in (([], 20, ""), (["comfort_margins=true"], 23, "_obs23"),
+                                       (["extended_observations=true"], 24, "_obs24"),
+                                       (["comfort_margins=true", "extended_observations=true"], 27, "_obs27")):
+            with self.subTest(size=size):
+                cfg = load_config(overrides=settings)
+                history = ObservationHistory(cfg)
+                obs = self.observation((1, 1), 20, 0)
+                self.assertEqual(history.space(base).shape, (size,))
+                self.assertEqual(history.transform(obs).shape, (size,))
+                np.testing.assert_array_equal(history.transform(obs)[:20], obs)
+                self.assertEqual(run_name(cfg), f"ppo_heating_winter{suffix}_s0")
+        for wrong in ("comfort_margins=1", "algo.checkpoint=last"):
+            with self.assertRaises(ValueError):
+                load_config(overrides=[wrong])
+
+
+class SeasonalControllerTests(unittest.TestCase):
+    def folder(self, root, text):
+        (Path(root) / "seasonal.yaml").write_text(text, encoding="utf-8")
+        return Path(root)
+
+    def team(self, root, text, command=(1, 0, 1)):
+        from ecobuilding.rl import agent as module
+        with patch.object(module, "AgentController") as build:
+            build.side_effect = lambda path: SimpleNamespace(
+                mapper=SimpleNamespace(rbc=None), reset=lambda: None, act=lambda obs, info: (*command[:2], path.name))
+            return module.SeasonalAgentController(self.folder(root, text))
+
+    def test_each_month_goes_to_its_specialist(self):
+        with tempfile.TemporaryDirectory() as root:
+            team = self.team(root, "cold: {months: [12, 1, 2]}\nmild: {months: [3, 4, 5, 6, 7, 8, 9, 10, 11]}\n")
+            for month_day, name in (((1, 1), "cold"), ((2, 28), "cold"), ((3, 1), "mild"), ((11, 30), "mild"), ((12, 1), "cold")):
+                self.assertEqual(team.act(ComfortMarginTests.observation(month_day, 20, 0)), (1, 0, name))
+
+    def test_guards_cancel_only_needless_commands(self):
+        text = "one: {months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], no_cooling_below_c: 25.5, no_heating_above_c: 19.5}\n"
+        for command, indoor, expected in (((0, 0.5), 25.25, (0, 0)), ((0, 0.5), 25.5, (0, 0.5)),
+                                          ((2, 0), 19.25, (2, 0)), ((2, 0), 19.5, (0, 0))):
+            with self.subTest(command=command, indoor=indoor), tempfile.TemporaryDirectory() as root:
+                team = self.team(root, text, command)
+                self.assertEqual(team.act(ComfortMarginTests.observation((7, 1), indoor, 0))[:2], expected)
+
+    def test_cool_room_is_left_to_the_named_specialist(self):
+        text = "a: {months: [1, 2, 3, 4, 5, 6]}\nb: {months: [7, 8, 9, 10, 11, 12], cool_room_agent: a}\n"
+        with tempfile.TemporaryDirectory() as root:
+            team = self.team(root, text)
+            for month_day, indoor, name in (((7, 1), 23.75, "a"), ((7, 1), 24, "b"), ((6, 1), 30, "a")):
+                self.assertEqual(team.act(ComfortMarginTests.observation(month_day, indoor, 0))[2], name)
+
+    def test_free_cooling_needs_a_warm_room_and_cooler_air(self):
+        text = ("one: {months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "
+                "free_cooling: {occupied_above_c: 25.5, empty_above_c: 26, cooler_outside_by_c: 3.5}}\n")
+        with tempfile.TemporaryDirectory() as root:
+            team = self.team(root, text, (0, 0.5))
+            for indoor, outdoor, people, expected in ((25.5, 22, 1, 2), (25.25, 15, 2, "one"), (25.5, 22.25, 1, "one"),
+                                                      (25.75, 15, 0, "one"), (26, 22.5, 0, 2)):
+                with self.subTest(indoor=indoor, outdoor=outdoor, people=people):
+                    obs = ComfortMarginTests.observation((8, 1), indoor, 0)
+                    obs[3], obs[8] = outdoor, people
+                    self.assertEqual(team.act(obs), (0, 0.5, expected))
+
+    def test_invalid_plans_are_refused(self):
+        every = "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"
+        for text in ("cold: {months: [12, 1, 2]}\n", f"a: {{months: {every}}}\nb: {{months: [1]}}\n",
+                     f"a: {{months: {every}, unknown: 1}}\n", f"a: {{months: {every}, cool_room_agent: b}}\n",
+                     f"a: {{months: {every}, free_cooling: {{empty_above_c: 26}}}}\n", "a: [1, 2]\n"):
+            with tempfile.TemporaryDirectory() as root, self.assertRaises(ValueError):
+                self.team(root, text)
 
 
 class MappingTests(unittest.TestCase):

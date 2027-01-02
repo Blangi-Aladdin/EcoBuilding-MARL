@@ -21,7 +21,7 @@ import pandas as pd
 
 from ecobuilding.controllers import RBCConfig, SeasonalRBC
 from ecobuilding.episodes import EpisodePlan
-from ecobuilding.rl.agent import AgentController
+from ecobuilding.rl.agent import AgentController, SeasonalAgentController, is_run
 from ecobuilding.rl.config import DEFAULT_CONFIG, EPW, MODEL, SEASONS, load_config, outputs, resolve
 from ecobuilding.rl.env import filter_season, make_base_env
 from ecobuilding.rl.evaluation import METRICS, paired_comparison, run_episode
@@ -63,11 +63,12 @@ def main():
     controllers = [] if args.no_rbc else [("rbc", SeasonalRBC(RBCConfig.load(resolve(cfg["rbc_config"]))))]
     for pattern in args.runs:
         matches = sorted(Path(p) for p in glob.glob(str(paths["models"] / pattern))
-                         if (Path(p) / "final.zip").is_file())
+                         if is_run(Path(p)))
         if not matches:
             parser.error(f"No trained model matches --runs {pattern!r} in {paths['models']}")
         for run_dir in matches:
-            controllers.append((run_dir.name, AgentController(run_dir)))
+            seasonal = (run_dir / "seasonal.yaml").is_file()
+            controllers.append((run_dir.name, (SeasonalAgentController if seasonal else AgentController)(run_dir)))
     if not controllers:
         parser.error("Nothing to evaluate: check --runs (patterns relative to <outputs>/models, quoted)")
 

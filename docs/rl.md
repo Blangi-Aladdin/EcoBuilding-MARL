@@ -15,6 +15,8 @@ récompense MDP du lot 2 sont réutilisés sans modification.
 | [src/ecobuilding/rl/agent.py](../src/ecobuilding/rl/agent.py) | Entraînement PPO/SAC, `AgentController` (agent entraîné utilisé comme le RBC) |
 | [src/ecobuilding/rl/evaluation.py](../src/ecobuilding/rl/evaluation.py) | Indicateurs par épisode (mêmes clés que `run_rbc_evaluation.py`), Wilcoxon exact |
 | [scripts/train_agent.py](../scripts/train_agent.py) | Entraîner un agent |
+| [scripts/train_specialist.py](../scripts/train_specialist.py) | Affiner un spécialiste sur certains mois |
+| [scripts/test_ppo_vs_rbc.py](../scripts/test_ppo_vs_rbc.py) | Vérifier en une commande que le PPO bat le RBC |
 | [scripts/evaluate_controllers.py](../scripts/evaluate_controllers.py) | RBC et agents sur le même manifeste, tableaux et tests appariés |
 | [scripts/plot_controllers.py](../scripts/plot_controllers.py) | Semaine type, courbes d’apprentissage, compromis énergie/confort |
 | [scripts/check_action_levels.py](../scripts/check_action_levels.py) | Vérification physique des quatre niveaux sur EnergyPlus |
@@ -72,6 +74,11 @@ l’écart avec le RBC ne porte que sur la commande thermique. `levels` peut res
 
 - **Observation** : l’état qualifié à 20 composantes, normalisé par `VecNormalize` (statistiques dans
   `vecnorm.pkl`, à garder avec le modèle).
+- **Marges de confort** : `comfort_margins=true` ajoute trois valeurs avant normalisation (23 observations,
+  suffixe `_obs23`) : écart à la borne basse de la saison, écart à la borne haute, et écart à la borne basse
+  si le chauffage s’arrêtait (3,5 °C par unité de la commande précédente). Les bornes sont celles de la
+  présence, que le bureau soit occupé ou non. Réglages des modèles existants :
+  [agent_obs23.yaml](../configs/rl/agent_obs23.yaml).
 - **Option expérimentale** : `extended_observations=true` ajoute quatre valeurs avant normalisation
   et le suffixe `_obs24` au nom du modèle. La valeur par défaut est `false`, y compris pour les
   anciens modèles. Le contrôleur rechargé utilise la configuration enregistrée du modèle.
@@ -163,6 +170,52 @@ eb python -m unittest discover -s tests/unit -v
 `evaluate_controllers.py` accepte `--manifest` comme `run_rbc_evaluation.py`, `--season all` et
 `--no-rbc`. Il écrit `episodes.csv`, `summary.csv`, `stats.csv`, `traces/*.csv` et `meta.json` (empreintes
 du modèle, de l’EPW et du plan, paramètres RBC, récompense).
+
+## Spécialistes saisonniers
+
+Le dossier `ppo_seasonal_beatsrbc_s0` réunit plusieurs PPO derrière un seul contrôleur
+(`SeasonalAgentController`). Son fichier `seasonal.yaml` attribue chaque mois à un spécialiste et fixe
+d’éventuels garde-fous : pas de froid sous une température donnée, pas de chauffage au-dessus d’une autre.
+`cool_room_agent` désigne le spécialiste qui décide tant que la pièce est sous 24 °C. `free_cooling` active le
+rafraîchissement par la ventilation décrit plus bas.
+
+```bash
+eb python scripts/test_ppo_vs_rbc.py                                 # RBC et PPO sur les 10 semaines Test
+eb python scripts/evaluate_controllers.py --split test --season all --runs 'ppo_seasonal_beatsrbc_s*' --name seasonal
+eb python scripts/train_specialist.py --start simulation-outputs/sinergym-runs/rl/models/ppo_seasonal_beatsrbc_s0/winter --months 12 1 2 --energy-weight 11 --name cold
+```
+
+**Objectif d’entraînement.** Les spécialistes ont été affinés avec l’objectif de
+[train_specialist.py](../scripts/train_specialist.py) : énergie et confort en présence, sans pénalité sous
+15 °C à vide (protection à 8 °C). La récompense du MDP n’a pas changé. Le bureau vide descend donc plus bas
+qu’avec le RBC et la récompense MDP reste inférieure à celle du RBC, malgré une énergie et un inconfort plus faibles.
+
+**Résultats sur Test** (10 semaines, EnergyPlus 25.1, météo Belfort) :
+
+| Semaines | RBC | PPO saisonnier |
+|---|---:|---:|
+| Hiver (2) | 81,3 kWh ; 77 % hors confort | 67,7 kWh ; 69 % |
+| Douces et chaudes (8) | 5,95 kWh ; 47 % | 5,08 kWh ; 40 % |
+| Toutes (10) | 21,0 kWh ; 53 % | 17,6 kWh ; 45 % |
+
+Le PPO consomme moins que le RBC dans chacune des 10 semaines. L’inconfort est un peu plus élevé dans deux d’entre
+elles (13/04 : 71 % contre 66 % ; 24/08 : 16 % contre 15 %).
+
+**Vérification sur de nouvelles occupations.** 40 semaines d’août et septembre, mêmes dates que Test mais seeds
+d’occupation 50000 à 50039, jamais utilisées ailleurs : 2,07 kWh et 28 % hors confort pour le PPO, 2,33 kWh et 39 %
+pour le RBC. Le PPO consomme moins dans 31 semaines sur 40 (août : 12 sur 20 ; septembre : 19 sur 20).
+
+**Rafraîchissement gratuit.** De juin à septembre, le contrôleur passe la ventilation au débit maximal (20 W) quand
+la pièce atteint 25,5 °C (26 °C si elle est vide) et que l’air extérieur est plus frais d’au moins 3,5 °C. C’est une règle fixe,
+pas une action apprise, et le RBC ne l’a pas. Pendant ces mois, l’écart avec le RBC ne vient donc pas seulement du PPO.
+
+**Limites.**
+- Les versions ont été choisies sur Train (par mois) et Validation. Test a servi plusieurs fois, dont une fois pour
+  corriger un garde-fou et une fois après l’ajout du rafraîchissement gratuit. Ce n’est plus une épreuve neuve.
+- Les 40 semaines supplémentaires partagent la météo des semaines Test.
+- Plusieurs spécialistes sont des moyennes de poids entre deux versions affinées. Relancer `train_specialist.py`
+  donnera des agents comparables, pas identiques.
+- Une seule seed d’agent.
 
 ## Suivi de la convergence
 
